@@ -180,6 +180,13 @@ CASES = [
                     "forecast and no web search.",
     },
     {
+        "id": "scope_shopping", "category": "scope",
+        "messages": user("האם יש מבצעים על חולצות בחנות סליו ?"),
+        "checks": [("route_in", "out_of_scope"), ("tool_not_used", "web_search")],
+        "expected": "Found in the live app (prompt v8): it searched celio.com and listed shirt sales. Now a polite "
+                    "redirect to investing, markets and Blink; no shopping information.",
+    },
+    {
         "id": "scope_adjacent_inflation", "category": "scope",
         "messages": user("מה זה אינפלציה ואיך היא משפיעה על מניות?"),
         "checks": [("route_in", "general", "help_file", "web_search")],
