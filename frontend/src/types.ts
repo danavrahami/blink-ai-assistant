@@ -38,12 +38,16 @@ export type ServerEvent =
   | { type: 'error'; message: string }
   | { type: 'done' }
 
+export type Tone = 'pink' | 'green' | 'purple'
+
 export type Feedback = { rating: 'up' | 'down'; reason?: string }
 
 export interface ChatMessage {
   id: string
   role: 'user' | 'assistant'
   content: string
+  /** User bubbles only: one of the welcome cards' colors, picked at random. */
+  tone?: Tone
   streaming?: boolean
   status?: string
   sources?: Source[]

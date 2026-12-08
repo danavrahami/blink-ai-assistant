@@ -305,3 +305,8 @@ button:disabled { cursor: default; opacity: 0.5; }
 .avatar-btn img.spin { animation: spin-once 600ms cubic-bezier(.4, 0, .2, 1); }
 @keyframes spin-once { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .avatar-btn img.spin { animation-duration: 1ms; } }
+
+/* Question bubbles take a random welcome-card color */
+.bubble.user.tone-pink { background: var(--pink); color: var(--navy); }
+.bubble.user.tone-green { background: var(--green); color: #fff; }
+.bubble.user.tone-purple { background: var(--purple); color: #fff; }

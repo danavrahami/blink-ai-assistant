@@ -194,3 +194,25 @@ test('the header icon refreshes the chat and spins once', async ({ page }) => {
   await expect(page.locator('.suggestion')).toHaveCount(3) // back to a fresh chat
   await expect(icon.locator('img')).not.toHaveClass(/spin/) // the spin ends on its own
 })
+
+test('question bubbles take a card color, never the same twice in a row, and keep it after reload', async ({ page }) => {
+  await mockApi(page, [HELP_ANSWER])
+  await page.goto('/')
+  const box = page.getByLabel('שאלה')
+  for (const q of ['שאלה ראשונה', 'שאלה שנייה', 'שאלה שלישית']) {
+    await box.fill(q)
+    await box.press('Enter')
+    await waitForAnswer(page)
+  }
+  const tones = await page.locator('.bubble.user').evaluateAll((els) =>
+    els.map((el) => [...el.classList].find((c) => c.startsWith('tone-'))))
+  expect(tones.every((t) => ['tone-pink', 'tone-green', 'tone-purple'].includes(t ?? ''))).toBe(true)
+  expect(tones[0]).not.toBe(tones[1])
+  expect(tones[1]).not.toBe(tones[2])
+
+  await page.reload()
+  const after = await page.locator('.bubble.user').evaluateAll((els) =>
+    els.map((el) => [...el.classList].find((c) => c.startsWith('tone-'))))
+  expect(after).toEqual(tones)
+  await page.screenshot({ path: `${SHOTS}/07-colored-questions.png` })
+})

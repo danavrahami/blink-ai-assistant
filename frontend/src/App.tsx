@@ -4,7 +4,7 @@ import { DevInfo, Feedback, Sources } from './components/AnswerExtras'
 import { MarketCharts } from './components/MarketCharts'
 import { Markdown } from './components/Markdown'
 import { load, newId, save } from './storage'
-import type { ChatMessage, Level, ServerEvent } from './types'
+import type { ChatMessage, Level, ServerEvent, Tone } from './types'
 
 // One card per demo scenario, colored like Blink's strategy cards.
 const SUGGESTIONS = [
@@ -15,6 +15,19 @@ const SUGGESTIONS = [
 const LEVELS: Level[] = ['beginner', 'intermediate', 'advanced']
 const SIMPLER = 'אפשר להסביר את זה בצורה פשוטה יותר?'
 const MORE_DETAIL = 'אפשר יותר פרטים?'
+const TONES: Tone[] = ['pink', 'green', 'purple']
+
+/** A random card color, different from the previous question's. */
+function pickTone(previous?: Tone): Tone {
+  const options = TONES.filter((t) => t !== previous)
+  return options[Math.floor(Math.random() * options.length)]
+}
+
+/** Messages saved before colors existed get a stable color from their id. */
+function toneOf(m: ChatMessage): Tone {
+  return m.tone ?? TONES[[...m.id].reduce((a, c) => a + c.charCodeAt(0), 0) % TONES.length]
+}
+
 const NETWORK_ERROR = 'אין חיבור לשרת כרגע. כדאי לבדוק שהשרת רץ ולנסות שוב.'
 
 const initial = load()
@@ -49,7 +62,8 @@ export default function App() {
   async function send(text: string, nextLevel: Level = level) {
     const question = text.trim()
     if (!question || busy) return
-    const user: ChatMessage = { id: newId(), role: 'user', content: question }
+    const previousTone = [...messages].reverse().find((m) => m.role === 'user')?.tone
+    const user: ChatMessage = { id: newId(), role: 'user', content: question, tone: pickTone(previousTone) }
     const answer: ChatMessage = { id: newId(), role: 'assistant', content: '', streaming: true }
     const history = [...messages, user]
       .filter((m) => !m.error && m.content)
@@ -157,7 +171,7 @@ export default function App() {
         ) : (
           messages.map((m) =>
             m.role === 'user' ? (
-              <div key={m.id} className="bubble user">{m.content}</div>
+              <div key={m.id} className={`bubble user tone-${toneOf(m)}`}>{m.content}</div>
             ) : (
               <article key={m.id} className="bubble assistant">
                 <img src="/icon-192.png" alt="" className="bubble-avatar" />
