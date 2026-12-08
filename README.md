@@ -130,5 +130,3 @@ The app deploys as one Vercel project: the Vite build is served as static files 
 - Only US-listed stocks and ETFs are supported, as the brief asks.
 - The help content is a dated summary (6 Dec 2026); a production version would sync Blink's help center regularly.
 - Rules are enforced by prompt, tools and code checks; the evaluation shows a few remaining borderline cases (see `backend/eval/results/latest.md` after a run).
-
-See `docs/demo-checklist.md` for running the demo.
