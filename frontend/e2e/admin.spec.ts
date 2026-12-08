@@ -48,7 +48,7 @@ test('asks for the admin code, rejects a wrong one, then shows every section', a
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
   }
   await expect(page.getByRole('button', { name: /Open findings/ })).toContainText('3')
-  const qualityTile = page.getByRole('button', { name: /^Quality/ })
+  const qualityTile = page.getByRole('button', { name: /^Calibrate LLM Judge/ })
   await expect(qualityTile).toContainText('88%')
   await expect(qualityTile).toContainText('30/34 evaluation runs pass')
   await qualityTile.click()
@@ -148,7 +148,7 @@ test('review tab: findings get a status and can become evaluation cases', async 
   await page.goto('/admin#review')
   await page.getByLabel('Admin code').fill('x')
   await page.getByRole('button', { name: 'Open dashboard' }).click()
-  await expect(page.getByRole('heading', { name: 'Review', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Findings', exact: true })).toBeVisible()
   await expect(page.locator('.finding-q')).toHaveText('איך הלך ה-S&P 500 בשנה האחרונה?')
 
   await page.getByRole('button', { name: 'Add to evaluation set' }).click()

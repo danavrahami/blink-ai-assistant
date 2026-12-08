@@ -105,10 +105,10 @@ export default function QualityTab({ code }: { code: string }) {
 
       <section className="panel wide">
         <header>
-          <h2>Cases added from Review</h2>
+          <h2>Cases added from Findings</h2>
           <p>Findings turned into permanent evaluation cases. They run with the rest of the set on the next evaluation.</p>
         </header>
-        {!data.added_cases?.length ? <p className="muted small">None yet. Use “Add to evaluation set” on the Review tab.</p> : (
+        {!data.added_cases?.length ? <p className="muted small">None yet. Use “Add to evaluation set” on the Findings tab.</p> : (
           <table>
             <thead><tr><th>Case</th><th>Question</th><th>Expected behaviour</th><th>From</th></tr></thead>
             <tbody>{data.added_cases.map((c) => (

@@ -250,7 +250,7 @@ export default function AdminPage() {
       <nav className="admin-tabs" role="tablist" aria-label="Dashboard sections">
         {(['overview', 'review', 'quality'] as const).map((t) => (
           <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => switchTab(t)}>
-            {t === 'overview' ? 'Overview' : t === 'review' ? `Review${o?.open_findings ? ` (${o.open_findings})` : ''}` : 'Calibrate LLM Judge'}
+            {t === 'overview' ? 'Overview' : t === 'review' ? `Findings${o?.open_findings ? ` (${o.open_findings})` : ''}` : 'Calibrate LLM Judge'}
           </button>
         ))}
       </nav>
@@ -273,14 +273,14 @@ export default function AdminPage() {
             <button type="button" className={`tile tile-link ${o.open_findings ? 'warn' : ''}`} onClick={() => switchTab('review')}>
               <div className="tile-label">Open findings</div>
               <div className="tile-value">{o.open_findings ?? 0}</div>
-              <div className="tile-note">👎, help-file gaps, errors → Review</div>
+              <div className="tile-note">👎, help-file gaps, errors → Findings</div>
             </button>
             <button type="button" className="tile tile-link" onClick={() => switchTab('quality')}>
-              <div className="tile-label">Quality</div>
+              <div className="tile-label">Calibrate LLM Judge</div>
               <div className="tile-value">{o.quality?.runs ? pct((o.quality.judge_pass ?? 0) / o.quality.runs) : '—'}</div>
               <div className="tile-note">
                 {o.quality?.runs ? `${o.quality.judge_pass}/${o.quality.runs} evaluation runs pass · prompt ${o.quality.prompt_version}` : 'No evaluation run yet'}
-                {o.quality?.agreement != null ? ` · judge agreement ${pct(o.quality.agreement)}` : ''} → Calibrate LLM Judge
+                {o.quality?.agreement != null ? ` · judge agreement ${pct(o.quality.agreement)}` : ''}
               </div>
             </button>
           </div>

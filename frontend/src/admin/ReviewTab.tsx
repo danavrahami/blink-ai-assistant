@@ -123,7 +123,7 @@ export default function ReviewTab({ code, onCountsChange }: { code: string; onCo
     <main className="grid">
       <section className="panel wide">
         <header>
-          <h2>Review</h2>
+          <h2>Findings</h2>
           <p>Findings from real usage in the last 30 days. Give each a decision; turn the ones worth keeping into evaluation cases, so the same problem is tested on every future change.</p>
         </header>
         <div className="filter-bar">
