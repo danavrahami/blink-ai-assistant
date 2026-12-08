@@ -4,19 +4,10 @@
  "quote_type": "EQUITY",
  "exchange": "NasdaqGS",
  "price_currency": "USD",
- "recorded_at_utc": "2026-12-08T11:04:40+00:00",
+ "recorded_at_utc": "2026-12-08T21:45:54+00:00",
  "source": "https://finance.yahoo.com/quote/AMZN/",
  "interval": "1d",
  "history": [
-  {
-   "date": "2021-12-08",
-   "Open": 176.1504974365,
-   "High": 177.1799926758,
-   "Low": 174.75050354,
-   "Close": 176.1580047607,
-   "Adj Close": 176.1580047607,
-   "Volume": 45254000
-  },
   {
    "date": "2021-12-09",
    "Open": 175.75,
@@ -11292,16 +11283,25 @@
    "Low": 254.1499938965,
    "Close": 255.2599945068,
    "Adj Close": 255.2599945068,
-   "Volume": 30105600
+   "Volume": 30139500
+  },
+  {
+   "date": "2026-12-08",
+   "Open": 256.8500061035,
+   "High": 261.5599975586,
+   "Low": 255.6600036621,
+   "Close": 259.4299926758,
+   "Adj Close": 259.4299926758,
+   "Volume": 30694882
   }
  ],
  "company_metrics": {
   "longName": "Amazon.com, Inc.",
   "sector": "Consumer Cyclical",
   "industry": "Internet Retail",
-  "marketCap": 2760161624064,
-  "trailingPE": 20.635408,
-  "forwardPE": 23.351187,
+  "marketCap": 2805252227072,
+  "trailingPE": 20.972513,
+  "forwardPE": 23.732658,
   "totalRevenue": 797455024128,
   "profitMargins": 0.16900998,
   "dividendYield": 0.0,

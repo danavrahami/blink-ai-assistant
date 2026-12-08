@@ -4,19 +4,10 @@
  "quote_type": "EQUITY",
  "exchange": "NasdaqGS",
  "price_currency": "USD",
- "recorded_at_utc": "2026-12-08T11:04:39+00:00",
+ "recorded_at_utc": "2026-12-08T21:45:52+00:00",
  "source": "https://finance.yahoo.com/quote/TSLA/",
  "interval": "1d",
  "history": [
-  {
-   "date": "2021-12-08",
-   "Open": 350.9033203125,
-   "High": 357.4599914551,
-   "Low": 344.3333435059,
-   "Close": 356.3200073242,
-   "Adj Close": 356.3200073242,
-   "Volume": 41906400
-  },
   {
    "date": "2021-12-09",
    "Open": 353.546661377,
@@ -11292,16 +11283,25 @@
    "Low": 357.700012207,
    "Close": 368.1199951172,
    "Adj Close": 368.1199951172,
-   "Volume": 73427200
+   "Volume": 73601300
+  },
+  {
+   "date": "2026-12-08",
+   "Open": 360.0299987793,
+   "High": 366.5299987793,
+   "Low": 351.9435119629,
+   "Close": 364.700012207,
+   "Adj Close": 364.700012207,
+   "Volume": 40063397
   }
  ],
  "company_metrics": {
   "longName": "Tesla, Inc.",
   "sector": "Consumer Cyclical",
   "industry": "Auto Manufacturers",
-  "marketCap": 1455089254400,
-  "trailingPE": 404.52747,
-  "forwardPE": 170.03313,
+  "marketCap": 1441570881536,
+  "trailingPE": 400.76923,
+  "forwardPE": 168.45345,
   "totalRevenue": 103569997824,
   "profitMargins": 0.031070001,
   "dividendYield": 0.0,

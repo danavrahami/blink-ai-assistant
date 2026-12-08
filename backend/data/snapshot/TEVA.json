@@ -4,19 +4,10 @@
  "quote_type": "EQUITY",
  "exchange": "NYSE",
  "price_currency": "USD",
- "recorded_at_utc": "2026-12-08T11:04:45+00:00",
+ "recorded_at_utc": "2026-12-08T21:45:57+00:00",
  "source": "https://finance.yahoo.com/quote/TEVA/",
  "interval": "1d",
  "history": [
-  {
-   "date": "2021-12-08",
-   "Open": 8.3800001144,
-   "High": 8.4899997711,
-   "Low": 8.3400001526,
-   "Close": 8.4600000381,
-   "Adj Close": 8.4600000381,
-   "Volume": 8540700
-  },
   {
    "date": "2021-12-09",
    "Open": 8.4899997711,
@@ -11293,15 +11284,24 @@
    "Close": 39.0699996948,
    "Adj Close": 39.0699996948,
    "Volume": 10421000
+  },
+  {
+   "date": "2026-12-08",
+   "Open": 39.0600013733,
+   "High": 39.5950012207,
+   "Low": 38.75,
+   "Close": 39.3199996948,
+   "Adj Close": 39.3199996948,
+   "Volume": 6405902
   }
  ],
  "company_metrics": {
   "longName": "Teva Pharmaceutical Industries Limited",
   "sector": "Healthcare",
   "industry": "Drug Manufacturers - Specialty & Generic",
-  "marketCap": 45587918848,
-  "trailingPE": 90.860466,
-  "forwardPE": 12.478681,
+  "marketCap": 45879627776,
+  "trailingPE": 91.44186,
+  "forwardPE": 12.558529,
   "totalRevenue": 17230000128,
   "profitMargins": 0.02937,
   "dividendYield": 0.0,
