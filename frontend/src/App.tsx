@@ -155,6 +155,7 @@ export default function App() {
               <div key={m.id} className="bubble user">{m.content}</div>
             ) : (
               <article key={m.id} className="bubble assistant">
+                <img src="/icon-192.png" alt="" className="bubble-avatar" />
                 {m.content ? (
                   <Markdown text={m.content} />
                 ) : (

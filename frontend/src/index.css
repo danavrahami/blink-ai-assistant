@@ -263,3 +263,38 @@ button:disabled { cursor: default; opacity: 0.5; }
 }
 .send:not(:disabled):hover { background: #ffcf1f; }
 .disclaimer { margin: 6px 4px 0; font-size: 11px; color: var(--muted); text-align: center; }
+
+/* ---- Blink style inside the chat ---- */
+
+/* 1. Blinky's avatar on the corner of each answer */
+.bubble.assistant { position: relative; }
+.bubble-avatar {
+  position: absolute; top: -10px; left: -10px; width: 30px; height: 30px; border-radius: 9px;
+  box-shadow: 0 0 0 2px var(--bg), 0 2px 6px rgba(20, 9, 59, 0.18);
+}
+
+/* 2. Market cards like Blink's yellow account card: big navy price on yellow, chart below */
+.chart { padding: 0; overflow: hidden; }
+.chart-head { background: var(--yellow); padding: 14px 14px 12px; margin-bottom: 8px; }
+.chart-head .chart-sub { color: var(--navy-soft); }
+.chart-head .chart-sub .period { background: var(--navy); color: #fff; }
+.chart-head .pos, .chart-head .neg {
+  display: inline-block; background: #fff; border-radius: 999px; padding: 0 8px; margin-top: 4px;
+}
+.chart svg { padding: 0 10px; box-sizing: border-box; }
+.chart .legend { margin: 6px 14px 4px; }
+.chart .badge { margin: 6px 12px 12px; }
+.chart > svg:last-child { margin-bottom: 8px; }
+
+/* 3. Blink's round shapes, very faint, behind the conversation */
+.messages {
+  background:
+    radial-gradient(circle at 108% 18%, rgba(255, 109, 179, 0.11) 0 150px, transparent 151px),
+    radial-gradient(circle at -12% 62%, rgba(5, 144, 93, 0.08) 0 140px, transparent 141px),
+    radial-gradient(circle at 92% 96%, rgba(255, 218, 71, 0.20) 0 120px, transparent 121px),
+    radial-gradient(circle at 10% 8%, rgba(151, 71, 255, 0.06) 0 90px, transparent 91px);
+}
+
+/* 4. Level buttons as Blink's yellow action pills */
+.level-actions .chip { background: var(--yellow); border-color: var(--yellow); color: var(--navy); font-weight: 600; }
+.level-actions .chip:hover:not(:disabled) { background: #ffcf1f; border-color: #ffcf1f; }
