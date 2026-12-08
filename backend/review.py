@@ -16,7 +16,7 @@ STATUSES = {
     "open": "Open",
     "fixed": "Fixed",
     "content": "Content team",
-    "wont_fix": "Won't fix",
+    "wont_fix": "Not a bug",  # key kept so decisions already saved keep their status
     "test": "Test traffic",
 }
 

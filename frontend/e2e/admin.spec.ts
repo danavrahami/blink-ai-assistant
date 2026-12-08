@@ -131,7 +131,7 @@ test('review tab: findings get a status and can become evaluation cases', async 
     question: 'איך הלך ה-S&P 500 בשנה האחרונה?', answer: '', route: 'get_market_data', prompt_version: 'v6',
     detail: 'not_found · {"symbol": "SNP"}',
   }
-  const statuses = { open: 'Open', fixed: 'Fixed', content: 'Content team', wont_fix: "Won't fix", test: 'Test traffic' }
+  const statuses = { open: 'Open', fixed: 'Fixed', content: 'Content team', wont_fix: 'Not a bug', test: 'Test traffic' }
   await page.route('**/api/admin/stats**', (route) => route.fulfill({ json: STATS }))
   await page.route('**/api/admin/review**', (route) => route.fulfill({ json: {
     statuses, counts: { open: finding.status === 'open' ? 1 : 0, fixed: finding.status === 'fixed' ? 1 : 0, content: 0, wont_fix: 0, test: 0 },

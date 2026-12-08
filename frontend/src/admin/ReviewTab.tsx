@@ -24,7 +24,7 @@ const STATUS_HINT: Record<string, string> = {
   open: 'No decision yet. Only these count as open findings.',
   fixed: 'Fixed in code, prompt or help file; ideally added to the evaluation set.',
   content: 'Answer was right, but Blink’s help content is missing or outdated.',
-  wont_fix: 'Checked and left as is on purpose, e.g. a 👎 for refusing to say “buy”.',
+  wont_fix: 'Checked: the answer was right, e.g. a 👎 for refusing to say “buy”.',
   test: 'From someone testing, not a real user.',
 }
 const time = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
