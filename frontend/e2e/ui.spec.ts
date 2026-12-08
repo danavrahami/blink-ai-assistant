@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { HELP_ANSWER, HOURS_ANSWER, MARKET_ANSWER, SHOTS, mockApi, waitForAnswer } from './fixtures'
+import { HELP_ANSWER, HOURS_ANSWER, MARKET_ANSWER, SHOTS, SNAPSHOT_ANSWER, mockApi, waitForAnswer } from './fixtures'
 
 // UI behaviour against a mocked API: no OpenAI calls, no network, deterministic.
 
@@ -61,6 +61,16 @@ test('market answer shows a comparison chart, a chart per symbol and distinct so
   await expect(charts.nth(2).locator('.neg')).toHaveText('-15.89%')
   await expect(page.locator('.source-chip')).toHaveText(['finance.yahoo.com · AAPL', 'finance.yahoo.com · MSFT'])
   await page.screenshot({ path: `${SHOTS}/03-market-answer.png`, fullPage: true })
+})
+
+test('recorded snapshot data is clearly labelled as not live', async ({ page }) => {
+  await mockApi(page, [SNAPSHOT_ANSWER])
+  await page.goto('/')
+  await page.locator('.suggestion').nth(2).click()
+  await waitForAnswer(page)
+  // Every chart (comparison + one per symbol) carries the warning.
+  await expect(page.locator('.badge-warn')).toHaveCount(3)
+  await expect(page.locator('.badge-warn').first()).toContainText('נתונים שמורים')
 })
 
 test('numbers keep their sign and range order inside Hebrew text', async ({ page }) => {

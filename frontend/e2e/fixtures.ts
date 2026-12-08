@@ -47,6 +47,11 @@ export const HELP_ANSWER: Event[] = [
   { type: 'done' },
 ]
 
+/** The same market answer when Yahoo is down and the recorded snapshot is used. */
+export const SNAPSHOT_ANSWER: Event[] = MARKET_ANSWER.map((e) =>
+  e.type === 'market' ? { ...e, data: { ...(e.data as object), data_mode: 'snapshot' } } : e,
+)
+
 export const HOURS_ANSWER: Event[] = [
   { type: 'text', delta: 'ב-24 בדצמבר 2026 המסחר נסגר ב-**13:00 שעון ניו יורק** (**20:00 שעון ישראל**), ' },
   { type: 'text', delta: 'במקום 16:30–23:00 כרגיל. בנוסח המקורי: 1:00 p.m., כלומר UTC-05:00.' },
