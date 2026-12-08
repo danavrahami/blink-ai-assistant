@@ -76,20 +76,23 @@ button:disabled { cursor: default; opacity: 0.5; }
 .brand { position: relative; display: flex; align-items: center; gap: 10px; }
 .avatar { width: 42px; height: 42px; border-radius: 13px; box-shadow: 0 0 0 2px var(--navy); }
 .top h1 { margin: 0; font-size: 21px; font-weight: 800; line-height: 1.1; letter-spacing: -0.01em; }
-.top p { margin: 0; font-size: 13px; font-weight: 500; color: var(--navy-soft); }
+.top p { margin: 0; font-size: 12px; white-space: nowrap; font-weight: 500; color: var(--navy-soft); }
 .ghost {
   position: relative;
   border: 0;
   background: var(--navy);
   color: #fff;
   border-radius: 999px;
-  padding: 7px 14px;
-  font-size: 14px;
+  padding: 7px 12px;
+  font-size: 13px;
   font-weight: 500;
+  white-space: nowrap; /* one line, even next to the dev switch on a narrow phone */
 }
 
 /* Developer-mode switch: shows token counts, latency and guard results under answers */
-.top-actions { position: relative; display: flex; align-items: center; gap: 10px; }
+.top-actions { position: relative; display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+/* Smallest phones (320px): drop the subtitle so the switch and New chat fit on the row. */
+@media (max-width: 360px) { .top p { display: none; } }
 .dev-switch {
   display: flex;
   align-items: center;
