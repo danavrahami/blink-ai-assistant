@@ -30,7 +30,9 @@ const STATS = {
 }
 
 test('asks for the admin code, rejects a wrong one, then shows every section', async ({ page }) => {
+  let refreshes = 0
   await page.route('**/api/admin/stats**', (route) => {
+    refreshes++
     const ok = route.request().headers()['x-admin-code'] === 'right-code'
     return ok ? route.fulfill({ json: STATS }) : route.fulfill({ status: 401, json: { detail: 'Wrong admin code.' } })
   })
@@ -45,6 +47,13 @@ test('asks for the admin code, rejects a wrong one, then shows every section', a
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
   }
   await expect(page.getByRole('heading', { name: /review queue/ })).toBeVisible()
+  const openBlinky = page.getByRole('link', { name: 'Open Blinky' })
+  await expect(openBlinky).toHaveAttribute('target', '_blank')
+  // The header icon and the Refresh button both reload the data and spin the icon.
+  const before = refreshes
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click()
+  await expect(page.locator('.avatar-btn img')).toHaveClass(/spin/)
+  await expect.poll(() => refreshes).toBeGreaterThan(before)
   await expect(page.locator('.tile-value').first()).toHaveText('42')
   await expect(page.getByText('88%')).toBeVisible() // help-file coverage
   await expect(page.getByRole('list', { name: 'Unsupported ticker requests' })).toContainText('LUMI')

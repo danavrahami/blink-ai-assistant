@@ -253,7 +253,7 @@ export default function AdminPage() {
           </label>
           <label className="check"><input id="admin-internal" type="checkbox" checked={internal} onChange={(e) => setInternal(e.target.checked)} /> Include evaluation and test runs</label>
           <button type="button" onClick={refresh} disabled={loading}>{loading ? 'Loading…' : 'Refresh'}</button>
-          <a href="/" className="muted">Open chat</a>
+          <a href="/" target="_blank" rel="noopener noreferrer" className="muted">Open Blinky</a>
         </div>
       </header>
 
