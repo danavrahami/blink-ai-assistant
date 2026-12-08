@@ -286,10 +286,6 @@ button:disabled { cursor: default; opacity: 0.5; }
 .dev-route { font-family: var(--font); font-weight: 700; color: var(--purple); }
 .dev-guard { color: var(--red); }
 .dev-flag { font: 11px ui-monospace, Menlo, monospace; color: var(--purple); margin-inline-start: 6px; }
-.dev-size {
-  font: 11px ui-monospace, Menlo, monospace; color: var(--purple); background: none; margin-inline-start: 6px;
-  border: 1px solid currentColor; border-radius: 999px; padding: 0 7px; cursor: pointer;
-}
 
 /* Composer */
 .composer-wrap { padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); background: var(--bg); }
