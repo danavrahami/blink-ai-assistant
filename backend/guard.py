@@ -22,6 +22,11 @@ _DATE = re.compile(
 )
 
 HOLD_BACK_CHARS = 40
+# The assistant referring to itself in a gendered form; rewritten to a neutral one.
+_GENDERED_SELF = re.compile(r"אני לא (?:יכול/ה|יכול\(ה\)|יכולה|יכול)(?![א-ת])")
+# A price-like amount: "39.07 דולר", "$12", "45 ₪", "1,000 USD".
+_AMOUNT = re.compile(r"\d[\d,]*(?:\.\d+)?\s?(?:דולר|USD|₪|ש״ח|ש\"ח|שקל|אגורות)|\$\s?\d")
+_PRICE_QUESTION = re.compile(r"מחיר|כמה עול|כמה עלת|שווי|מכפיל|מניית|מניה|\bprice\b|\bP/E\b", re.I)
 _PLAIN_CITE_MARKER = re.compile(r"\s?cite(turn\d+[a-z]+\d+)+")
 
 
@@ -70,6 +75,20 @@ def final_violation(answer: str) -> str | None:
         return "used buy/sell recommendation wording"
     if _CREDENTIAL_ASK.search(answer):
         return "asked the user for a password, code or card details"
+    return None
+
+
+def neutralize_self_reference(text: str) -> str:
+    """'אני לא יכולה להמליץ' -> 'אין לי אפשרות להמליץ' (the prompt asks for this; the model sometimes slips)."""
+    return _GENDERED_SELF.sub("אין לי אפשרות", text)
+
+
+def web_price_violation(question: str, answer: str, tools: list[str]) -> str | None:
+    """Security prices must come from get_market_data, never from web search."""
+    if ("web_search" in tools and "get_market_data" not in tools and _PRICE_QUESTION.search(question)
+            and _AMOUNT.search(answer)):
+        return ("quoted security prices or figures from web search; only get_market_data may provide them. If "
+                "the security is not a supported US stock or ETF, say so without any price")
     return None
 
 

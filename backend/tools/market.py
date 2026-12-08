@@ -40,7 +40,8 @@ TOOL_SPEC = {
     "description": (
         "Daily price history and a calculated summary for ONE US-listed stock or ETF (e.g. AAPL, MSFT, SPY). "
         "Use it for every number about a security: price, change, high/low, performance. Call once per symbol. "
-        "Pass the US ticker, not a company name. " + ANSWER_REQUIREMENTS
+        "Pass the US ticker, not a company name; never guess a ticker for a company you are not sure trades in the "
+        "US. After the call, check that the returned `name` is the company the user asked about. " + ANSWER_REQUIREMENTS
     ),
     "parameters": {
         "type": "object",
@@ -220,6 +221,8 @@ def _build(symbol: str, period: str, rows: list[dict], info: dict, *, data_mode:
         "price_basis": "Close (split-adjusted market price)",
         "source": f"https://finance.yahoo.com/quote/{symbol}/" if data_mode != "synthetic" else None,
         "answer_requirements": ANSWER_REQUIREMENTS,
+        "identity_check": (f"This is {info['name']}. If that is not the company the user asked about, do not "
+                           "present these numbers: say the company was not found among US-listed stocks."),
     }
 
     if "Adj Close" in first and "Adj Close" in last:

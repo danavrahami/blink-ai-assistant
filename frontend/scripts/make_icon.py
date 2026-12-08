@@ -19,11 +19,16 @@ def face(d, cx, cy, r):
         a = math.radians(ang)
         ex, ey = cx + (ar - w / 2) * math.cos(a), acy + (ar - w / 2) * math.sin(a)
         d.ellipse([ex - w / 2, ey - w / 2, ex + w / 2, ey + w / 2], fill=NAVY)
-    # Eyes: tall ovals in the lower half.
-    ew, eh = r * 0.21, r * 0.33
-    for ex in (cx - r * 0.33, cx + r * 0.33):
-        ey = cy + r * 0.42
-        d.ellipse([ex - ew / 2, ey - eh / 2, ex + ew / 2, ey + eh / 2], fill=NAVY)
+    # Closed eyes (a "blink"): short ∪ arcs in the lower half, like ^‿^ seen upside down.
+    er, ew = r * 0.24, int(w * 0.68)
+    for ex in (cx - r * 0.40, cx + r * 0.40):
+        ey = cy + r * 0.22
+        start, end = 25, 155  # PIL angles run clockwise from 3 o'clock, so 0-180 is the lower half
+        d.arc([ex - er, ey - er, ex + er, ey + er], start, end, fill=NAVY, width=ew)
+        for ang in (start, end):
+            a = math.radians(ang)
+            px, py = ex + (er - ew / 2) * math.cos(a), ey + (er - ew / 2) * math.sin(a)
+            d.ellipse([px - ew / 2, py - ew / 2, px + ew / 2, py + ew / 2], fill=NAVY)
 
 def icon(size, maskable=False):
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
@@ -50,4 +55,4 @@ strip.paste(icon(84), (210, 58), icon(84))
 strip.paste(icon(42), (320, 79), icon(42))
 strip.paste(icon(32), (380, 84), icon(32))
 strip.paste(icon(16), (430, 92), icon(16))
-# strip.save(out / "preview.png")  # uncomment to preview all sizes
+# strip.save(out.parent / "icon-preview.png")  # uncomment to preview all sizes

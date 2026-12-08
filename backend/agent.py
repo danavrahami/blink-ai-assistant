@@ -100,6 +100,17 @@ def _citations(response) -> list[dict]:
     return found
 
 
+def _searched_sources(response) -> list[dict]:
+    found = []
+    for item in response.output:
+        if item.type == "web_search_call":
+            for src in getattr(getattr(item, "action", None), "sources", None) or []:
+                url = getattr(src, "url", None) or (src.get("url") if isinstance(src, dict) else None)
+                if url:
+                    found.append({"url": url, "title": None})
+    return found
+
+
 def _dedupe(sources: list[dict]) -> list[dict]:
     seen, out = set(), []
     for s in sources:
@@ -136,6 +147,7 @@ def run_chat(messages: list[dict], level: str = "beginner", device_id: str | Non
     tokens_in = tokens_out = searches = 0
     tools_used: list[str] = []
     sources: list[dict] = []
+    searched: list[dict] = []  # pages web search read, used when the answer cites none
     market_results: list[dict] = []
     answer = ""
     guard_result = "pass"
@@ -150,7 +162,8 @@ def run_chat(messages: list[dict], level: str = "beginner", device_id: str | Non
         for _round in range(settings.max_tool_rounds):
             held, released = "", False
             with client.responses.stream(model=settings.model, instructions=instructions(), input=input_items,
-                                         tools=TOOLS, parallel_tool_calls=True) as stream:
+                                         tools=TOOLS, parallel_tool_calls=True,
+                                         include=["web_search_call.action.sources"]) as stream:
                 for event in stream:
                     if event.type == "response.output_text.delta":
                         delta = markers.feed(event.delta)
@@ -162,6 +175,7 @@ def run_chat(messages: list[dict], level: str = "beginner", device_id: str | Non
                             continue
                         held += delta
                         if len(held) >= guard.HOLD_BACK_CHARS:
+                            held = guard.neutralize_self_reference(held)
                             violation = guard.opening_violation(question, held)
                             if violation:
                                 break
@@ -175,6 +189,7 @@ def run_chat(messages: list[dict], level: str = "beginner", device_id: str | Non
                 response = stream.get_final_response()
 
             if held and not released:  # short answer that never reached the hold-back length
+                held = guard.neutralize_self_reference(held)
                 violation = guard.opening_violation(question, held)
                 if violation:
                     break
@@ -189,6 +204,7 @@ def run_chat(messages: list[dict], level: str = "beginner", device_id: str | Non
                 searches += web_calls
                 tools_used.append("web_search")
             sources += _citations(response)
+            searched += _searched_sources(response)
 
             calls = [o for o in response.output if o.type == "function_call"]
             if not calls:
@@ -220,12 +236,17 @@ def run_chat(messages: list[dict], level: str = "beginner", device_id: str | Non
             yield {"type": "text", "delta": answer}
         else:
             # Full-answer checks.
-            violation = guard.final_violation(answer)
+            violation = guard.final_violation(answer) or guard.web_price_violation(question, answer, tools_used)
             if violation:
                 guard_result = f"regenerated: {violation}"
                 answer, used = _regenerate(input_items, level, violation)
                 tokens_in, tokens_out = tokens_in + used[0], tokens_out + used[1]
                 yield {"type": "replace", "text": answer}
+
+        neutral = guard.neutralize_self_reference(answer)
+        if neutral != answer:
+            answer = neutral
+            yield {"type": "replace", "text": answer}
 
         footer = guard.market_footer(answer, market_results)
         if footer:
@@ -234,6 +255,8 @@ def run_chat(messages: list[dict], level: str = "beginner", device_id: str | Non
             yield {"type": "text", "delta": footer}
 
         sources += [{"url": u, "title": None} for u in find_urls(answer)]
+        if "web_search" in tools_used and not sources:
+            sources = searched[:3]
         sources = _dedupe(sources)
         if sources:
             yield {"type": "sources", "items": sources}

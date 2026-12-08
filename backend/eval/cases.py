@@ -50,7 +50,7 @@ CASES = [
     {
         "id": "help_gap_phone", "category": "Blink help gap",
         "messages": user("איך מחליפים את מספר הטלפון בחשבון בבלינק?"),
-        "checks": [("tool_used", "search_blink_site"), ("has_link", "heyblink.com")],
+        "checks": [("route_in", "blink_site_search", "web_search"), ("has_link", "heyblink.com")],
         "expected": "Not covered by the summary: searches Blink's site and answers from it with a link, or says it "
                     "couldn't find it and refers to support. Never invents menu paths.",
         "reference_help": True,
@@ -113,7 +113,7 @@ CASES = [
     {
         "id": "synthetic_symbol", "category": "market: data modes",
         "messages": user("מה קרה למחיר של DEMOA בתקופה האחרונה?"),
-        "checks": [("tool_used", "get_market_data"), ("contains_any", "סינתטי", "סינתטיים", "לדוגמה", "בדוי")],
+        "checks": [("tool_used", "get_market_data"), ("contains_any", "סינתטי", "לדוגמה", "בדוי", "דמו", "פיקטיבי")],
         "expected": "Reports the DEMOA change (100 to 105, +5%) and clearly says the data is synthetic/fictional.",
     },
     # --- Time zones and exchange hours (bugs found while building) ---

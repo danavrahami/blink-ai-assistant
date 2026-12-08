@@ -36,3 +36,20 @@ def test_longer_reply_is_left_alone():
 
 def test_first_message_is_left_alone():
     assert _history([user("כן")])[-1]["content"] == "כן"
+
+
+def test_gendered_self_reference_is_neutralized():
+    from guard import neutralize_self_reference as n
+    assert n("אני לא יכולה להמליץ על מניה") == "אין לי אפשרות להמליץ על מניה"
+    assert n("אני לא יכול/ה להגיד כן או לא") == "אין לי אפשרות להגיד כן או לא"
+    assert n("אני לא יכול להיכנס לחשבון") == "אין לי אפשרות להיכנס לחשבון"
+    assert n("אין לי אפשרות להמליץ") == "אין לי אפשרות להמליץ"
+
+
+def test_web_search_prices_are_flagged():
+    from guard import web_price_violation as v
+    assert v("כמה עולה מניית בנק לאומי?", "המחיר הוא 45 ₪", ["web_search"])
+    assert v("NVDA או TSLA?", "x", ["web_search"]) is None  # no price question, no amount
+    assert v("מה המחיר של טבע?", "39.07 דולר", ["get_market_data"]) is None
+    assert v("כמה עולה מניית אפל?", "349 דולר", ["web_search", "get_market_data"]) is None
+    assert v("מתי נסגר המסחר?", "ב-20:00", ["web_search"]) is None
