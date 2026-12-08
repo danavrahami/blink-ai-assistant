@@ -158,7 +158,7 @@ test('conversation survives a reload; "new chat" clears it', async ({ page }) =>
 
   await page.reload()
   await expect(page.locator('.bubble.user')).toHaveCount(1)
-  await page.getByRole('button', { name: 'שיחה חדשה' }).click()
+  await page.getByRole('button', { name: 'שיחה חדשה', exact: true }).click()
   await expect(page.locator('.suggestion')).toHaveCount(3)
 })
 
@@ -180,4 +180,17 @@ test('a server error shows a clear message instead of an answer', async ({ page 
   await page.goto('/')
   await page.locator('.suggestion').first().click()
   await expect(page.locator('.error')).toContainText('אין חיבור לשרת')
+})
+
+test('the header icon refreshes the chat and spins once', async ({ page }) => {
+  await mockApi(page, [HELP_ANSWER])
+  await page.goto('/')
+  await page.locator('.suggestion').first().click()
+  await waitForAnswer(page)
+
+  const icon = page.getByRole('button', { name: 'רענון: שיחה חדשה' })
+  await icon.click()
+  await expect(icon.locator('img')).toHaveClass(/spin/)
+  await expect(page.locator('.suggestion')).toHaveCount(3) // back to a fresh chat
+  await expect(icon.locator('img')).not.toHaveClass(/spin/) // the spin ends on its own
 })

@@ -190,6 +190,8 @@ export default function AdminPage() {
   const [stats, setStats] = useState<Stats | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [spinning, setSpinning] = useState(false)
+  const refresh = () => { setSpinning(true); void load(code) }
 
   const load = useCallback(async (adminCode: string) => {
     if (!adminCode) return
@@ -236,7 +238,13 @@ export default function AdminPage() {
   return (
     <div className="admin" dir="ltr" lang="en">
       <header className="admin-top">
-        <div className="brand"><img src="/icon-192.png" alt="" width={32} height={32} /><h1>Blinky Admin</h1></div>
+        <div className="brand">
+          <button type="button" className="avatar-btn" aria-label="Refresh" onClick={refresh} disabled={loading}>
+            <img src="/icon-192.png" alt="" width={32} height={32} className={spinning ? 'spin' : ''}
+              onAnimationEnd={() => setSpinning(false)} />
+          </button>
+          <h1>Blinky Admin</h1>
+        </div>
         <div className="controls">
           <label>Window
             <select id="admin-days" value={days} onChange={(e) => setDays(Number(e.target.value))}>
@@ -244,7 +252,7 @@ export default function AdminPage() {
             </select>
           </label>
           <label className="check"><input id="admin-internal" type="checkbox" checked={internal} onChange={(e) => setInternal(e.target.checked)} /> Include evaluation and test runs</label>
-          <button type="button" onClick={() => void load(code)} disabled={loading}>{loading ? 'Loading…' : 'Refresh'}</button>
+          <button type="button" onClick={refresh} disabled={loading}>{loading ? 'Loading…' : 'Refresh'}</button>
           <a href="/" className="muted">Open chat</a>
         </div>
       </header>

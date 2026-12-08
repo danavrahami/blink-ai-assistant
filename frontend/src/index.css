@@ -298,3 +298,10 @@ button:disabled { cursor: default; opacity: 0.5; }
 /* 4. Level buttons as Blink's yellow action pills */
 .level-actions .chip { background: var(--yellow); border-color: var(--yellow); color: var(--navy); font-weight: 600; }
 .level-actions .chip:hover:not(:disabled) { background: #ffcf1f; border-color: #ffcf1f; }
+
+/* Header icon doubles as a refresh button; it spins once per click */
+.avatar-btn { border: 0; padding: 0; background: none; border-radius: 13px; cursor: pointer; line-height: 0; }
+.avatar-btn:disabled { opacity: 1; cursor: default; }
+.avatar-btn img.spin { animation: spin-once 600ms cubic-bezier(.4, 0, .2, 1); }
+@keyframes spin-once { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .avatar-btn img.spin { animation-duration: 1ms; } }

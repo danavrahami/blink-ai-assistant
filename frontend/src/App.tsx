@@ -24,6 +24,7 @@ export default function App() {
   const [level, setLevel] = useState<Level>(initial.level)
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
+  const [spinning, setSpinning] = useState(false)
   const [name, setName] = useState('Blinky')
   const deviceId = initial.deviceId
   const dev = initial.dev
@@ -122,7 +123,11 @@ export default function App() {
         <span className="shape shape-pink" aria-hidden="true" />
         <span className="shape shape-green" aria-hidden="true" />
         <div className="brand">
-          <img src="/icon-192.png" alt="" className="avatar" />
+          <button type="button" className="avatar-btn" aria-label="רענון: שיחה חדשה" disabled={busy}
+            onClick={() => { setSpinning(true); newChat() }}>
+            <img src="/icon-192.png" alt="" className={`avatar${spinning ? ' spin' : ''}`}
+              onAnimationEnd={() => setSpinning(false)} />
+          </button>
           <div>
             <h1>{name}</h1>
             <p>עוזר ההשקעות שלך ב-Blink</p>
