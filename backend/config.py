@@ -24,6 +24,11 @@ class Settings:
     assistant_name: str = os.getenv("ASSISTANT_NAME", "Blinky").strip()
     # "live" tries Yahoo first; "snapshot" serves only recorded data (offline demo).
     market_data_mode: str = os.getenv("MARKET_DATA_MODE", "live").strip()
+    # Cost estimate for the admin dashboard (USD). Set to your OpenAI price list; these are placeholders.
+    budget_usd: float = float(os.getenv("BUDGET_USD", "15"))
+    price_input_per_m: float = float(os.getenv("PRICE_INPUT_PER_M", "0.75"))
+    price_output_per_m: float = float(os.getenv("PRICE_OUTPUT_PER_M", "4.5"))
+    price_per_search: float = float(os.getenv("PRICE_PER_SEARCH", "0.01"))
     prompt_version: str = "v7"
     max_tool_rounds: int = 5
     max_history_messages: int = 12

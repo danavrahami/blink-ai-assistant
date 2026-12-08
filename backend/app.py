@@ -1,11 +1,13 @@
 """FastAPI app: chat (streamed as server-sent events), config and feedback."""
 import json
+import secrets
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+import admin
 import monitoring
 from agent import run_chat
 from config import settings
@@ -59,3 +61,12 @@ def feedback(req: FeedbackRequest):
     if not monitoring.save_feedback(req.answer_id, req.rating, req.reason, req.comment):
         raise HTTPException(404, "Answer not found.")
     return {"ok": True}
+
+
+@app.get("/api/admin/stats")
+def admin_stats(days: int = 7, include_internal: bool = False, x_admin_code: str = Header(default="")):
+    if not settings.admin_code:
+        raise HTTPException(503, "Set ADMIN_CODE in backend/.env to enable the admin dashboard.")
+    if not secrets.compare_digest(x_admin_code, settings.admin_code):
+        raise HTTPException(401, "Wrong admin code.")
+    return admin.stats(days=max(1, min(days, 90)), include_internal=include_internal)
