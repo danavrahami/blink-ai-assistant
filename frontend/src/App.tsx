@@ -6,10 +6,11 @@ import { Markdown } from './components/Markdown'
 import { load, newId, save } from './storage'
 import type { ChatMessage, Level, ServerEvent } from './types'
 
+// One card per demo scenario, colored like Blink's strategy cards.
 const SUGGESTIONS = [
-  'מה ההבדל בין פקודת Market לפקודת Limit בבלינק?',
-  'באיזו שעה לפי שעון ישראל נסגר המסחר הרגיל בנאסד״ק ב־24 בדצמבר 2026?',
-  'איך השתנו המחירים של AAPL ושל MSFT בחודש האחרון?',
+  { tone: 'pink', label: 'איך עושים את זה בבלינק', text: 'מה ההבדל בין פקודת Market לפקודת Limit בבלינק?' },
+  { tone: 'green', label: 'מידע עדכני מהרשת', text: 'באיזו שעה לפי שעון ישראל נסגר המסחר הרגיל בנאסד״ק ב־24 בדצמבר 2026?' },
+  { tone: 'purple', label: 'נתוני שוק', text: 'איך השתנו המחירים של AAPL ושל MSFT בחודש האחרון?' },
 ]
 const LEVELS: Level[] = ['beginner', 'intermediate', 'advanced']
 const SIMPLER = 'אפשר להסביר את זה בצורה פשוטה יותר?'
@@ -118,6 +119,8 @@ export default function App() {
   return (
     <div className="app">
       <header className="top">
+        <span className="shape shape-pink" aria-hidden="true" />
+        <span className="shape shape-green" aria-hidden="true" />
         <div className="brand">
           <img src="/icon-192.png" alt="" className="avatar" />
           <div>
@@ -139,7 +142,10 @@ export default function App() {
             </p>
             <div className="suggestions">
               {SUGGESTIONS.map((s) => (
-                <button key={s} type="button" className="suggestion" onClick={() => void send(s)}>{s}</button>
+                <button key={s.text} type="button" className={`suggestion tone-${s.tone}`} onClick={() => void send(s.text)}>
+                  <span className="suggestion-label">{s.label}</span>
+                  <span className="suggestion-text">{s.text}</span>
+                </button>
               ))}
             </div>
           </section>
@@ -155,7 +161,7 @@ export default function App() {
                   m.streaming && !m.error && (
                     <div className="thinking">
                       <span className="dots"><i /><i /><i /></span>
-                      {m.status || 'חושב…'}
+                      {m.status || 'רגע, בודקים…'}
                     </div>
                   )
                 )}

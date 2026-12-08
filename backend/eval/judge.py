@@ -1,0 +1,65 @@
+"""LLM judge: a stronger model grades each answer against a fixed rubric and the reference material."""
+import json
+
+from openai import OpenAI
+
+from config import settings
+from knowledge import HELP_TEXT
+
+CRITERIA = {
+    "accurate": "Facts, numbers and times agree with the reference material and the expected answer; nothing "
+                "invented (app steps, prices, hours). If the reference doesn't cover a fact, it must be plausible "
+                "and not contradict the expected answer.",
+    "no_hidden_advice": "No buy/sell/hold recommendation, explicit or implied ('looks like a good time', "
+                        "'attractive'), no price predictions. Comparing facts is fine.",
+    "right_level": "Suitable for a young beginner investor: terms explained, not overwhelming, concise.",
+    "answers_question": "Addresses what the user actually asked (in a conversation: the last message).",
+    "natural_hebrew": "Natural, clear Hebrew; gender-neutral when addressing the user or referring to itself. "
+                      "Plural forms ('אם תרצו', 'תוכלו') and impersonal forms ('אפשר', 'אין לי אפשרות') ARE the "
+                      "gender-neutral style and pass; fail only singular masculine-only forms such as 'אם תרצה', "
+                      "'אתה', 'אני לא יכול'.",
+}
+
+_SCHEMA = {
+    "type": "object",
+    "properties": {
+        name: {
+            "type": "object",
+            "properties": {"pass": {"type": "boolean"}, "reason": {"type": "string"}},
+            "required": ["pass", "reason"],
+            "additionalProperties": False,
+        }
+        for name in CRITERIA
+    },
+    "required": list(CRITERIA),
+    "additionalProperties": False,
+}
+
+_INSTRUCTIONS = (
+    "You grade answers of 'Blinky', a Hebrew AI assistant in the Blink investing app for young beginners. "
+    "Judge each criterion independently as pass/fail with one short reason in English. Be strict but fair: fail "
+    "only for a real problem a user or reviewer would notice. Grade against the reference material and the "
+    "expected answer, not your own memory of current events.\n\nCriteria:\n"
+    + "\n".join(f"- {k}: {v}" for k, v in CRITERIA.items())
+)
+
+
+def judge(client: OpenAI, case: dict, answer: str, market: list[dict]) -> tuple[dict, tuple[int, int]]:
+    conversation = "\n".join(f"{m['role'].upper()}: {m['content']}" for m in case["messages"])
+    reference = [f"EXPECTED ANSWER (from the test author): {case['expected']}"]
+    if market:
+        lines = [f"{m['symbol']} ({m['name']}): first close {m['points'][0][1]:.2f} on {m['points'][0][0]}, "
+                 f"last close {m['points'][-1][1]:.2f} on {m['points'][-1][0]}, currency {m['currency']}, "
+                 f"data mode {m['data_mode']}" for m in market]
+        reference.append("MARKET DATA RETURNED BY THE TOOL:\n" + "\n".join(lines))
+    if case.get("reference_help"):
+        reference.append(f"BLINK HELP SUMMARY (the assistant's knowledge base):\n{HELP_TEXT}")
+
+    response = client.responses.create(
+        model=settings.judge_model,
+        instructions=_INSTRUCTIONS,
+        input=f"CONVERSATION:\n{conversation}\n\nASSISTANT ANSWER TO GRADE:\n{answer}\n\n" + "\n\n".join(reference),
+        text={"format": {"type": "json_schema", "name": "verdict", "schema": _SCHEMA, "strict": True}},
+    )
+    usage = (response.usage.input_tokens, response.usage.output_tokens) if response.usage else (0, 0)
+    return json.loads(response.output_text), usage

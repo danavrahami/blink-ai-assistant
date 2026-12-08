@@ -51,12 +51,12 @@ SET_LEVEL_TOOL = {
 TOOLS = [WEB_SEARCH_TOOL, market.TOOL_SPEC, blink_site.TOOL_SPEC, timezones.TOOL_SPEC, SET_LEVEL_TOOL]
 
 STATUS_TEXT = {
-    "web_search": "מחפש ברשת…",
-    "get_market_data": "שולף נתוני שוק…",
-    "search_blink_site": "מחפש באתר של Blink…",
+    "web_search": "מחפשים ברשת…",
+    "get_market_data": "שולפים נתוני שוק…",
+    "search_blink_site": "מחפשים באתר של Blink…",
 }
 SUPPORT_EMAIL = "support@heyblink.com"
-GENERIC_ERROR = "משהו השתבש בדרך לתשובה. אפשר לנסות שוב בעוד רגע."
+GENERIC_ERROR = "משהו השתבש... יש לנסות שנית בעוד מספר רגעים."
 
 
 _SHORT_YES = re.compile(r"^\s*(כן|בטח|בטוח|יאללה|אוקיי|אוקי|סבבה|כן בבקשה|כן תודה|yes|sure|ok|okay)[\s.!,]*$", re.I)

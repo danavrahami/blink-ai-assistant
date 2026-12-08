@@ -17,3 +17,6 @@ dist/
 
 # local monitoring data
 backend/data/monitoring.db*
+
+# evaluation outputs (local runs)
+backend/eval/results/

@@ -8,7 +8,7 @@ const PERIOD_LABEL: Record<string, string> = {
   '1y': 'שנה',
   '5y': '5 שנים',
 }
-const SERIES_COLORS = ['var(--navy)', 'var(--pink)', 'var(--green)', 'var(--purple)']
+const SERIES_COLORS = ['var(--purple)', 'var(--pink)', 'var(--green)', 'var(--navy)']
 const W = 320
 const H = 130
 const PAD = { top: 10, right: 44, bottom: 22, left: 6 }
@@ -23,7 +23,7 @@ function formatPrice(n: number): string {
 }
 
 function DataModeBadge({ mode }: { mode: MarketSeries['data_mode'] }) {
-  if (mode === 'snapshot') return <span className="badge badge-warn">נתונים שמורים, לא חיים</span>
+  if (mode === 'snapshot') return <span className="badge badge-warn">נתונים שמורים. לא ביצענו שליפה עדכנית.</span>
   if (mode === 'synthetic') return <span className="badge badge-warn">נתונים סינתטיים לדוגמה</span>
   return null
 }
@@ -83,7 +83,7 @@ function PriceChart({ series }: { series: MarketSeries }) {
       <figcaption className="chart-head">
         <div>
           <div className="chart-name"><bdi>{series.name}</bdi></div>
-          <div className="chart-sub">{series.symbol} · {PERIOD_LABEL[series.period] || series.period}</div>
+          <div className="chart-sub"><span>{series.symbol}</span><span className="period">{PERIOD_LABEL[series.period] || series.period}</span></div>
         </div>
         <div className="chart-figure" dir="ltr">
           <div className="chart-price">{formatPrice(last)} <small>{series.currency}</small></div>
@@ -124,7 +124,7 @@ function CompareChart({ series }: { series: MarketSeries[] }) {
       <figcaption className="chart-head">
         <div>
           <div className="chart-name">השוואת שינוי באחוזים</div>
-          <div className="chart-sub">{PERIOD_LABEL[series[0].period] || series[0].period} · לפי מחיר סגירה</div>
+          <div className="chart-sub"><span className="period">{PERIOD_LABEL[series[0].period] || series[0].period}</span><span>לפי מחיר סגירה</span></div>
         </div>
       </figcaption>
       <svg viewBox={`0 0 ${W} ${H}`} style={{ direction: 'ltr' }} role="img" aria-label="השוואת שינוי באחוזים">
