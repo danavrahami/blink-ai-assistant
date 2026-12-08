@@ -66,6 +66,10 @@
 .tile { background: var(--a-card); border-radius: 14px; padding: 14px 16px; border-top: 4px solid var(--a-green); }
 .tile.warn { border-top-color: var(--a-yellow); }
 .tile.bad { border-top-color: var(--a-red); }
+/* Tiles inside a white panel (Review) get a thin edge, so they read as cards like on the grey Overview */
+.panel .tile { border: 1px solid var(--a-line); border-top: 4px solid var(--a-green); }
+.panel .tile.warn { border-top-color: var(--a-yellow); }
+.panel .tile.bad { border-top-color: var(--a-red); }
 .tile-label { color: var(--a-muted); font-size: 12px; }
 .tile-value { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; margin: 2px 0; }
 .tile-note { color: var(--a-muted); font-size: 12px; }
