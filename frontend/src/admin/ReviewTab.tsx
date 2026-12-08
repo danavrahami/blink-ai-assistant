@@ -98,7 +98,7 @@ function FindingCard({ f, statuses, code, onChange }: {
 export default function ReviewTab({ code, onCountsChange }: { code: string; onCountsChange?: () => void }) {
   const [data, setData] = useState<Review | null>(null)
   const [error, setError] = useState('')
-  const [filter, setFilter] = useState<'open' | 'handled' | 'all'>('open')
+  const [filter, setFilter] = useState<string>('open') // 'open' | 'handled' | 'all' | a status key
   const [internal, setInternal] = useState(false)
 
   const load = useCallback(async () => {
@@ -117,7 +117,8 @@ export default function ReviewTab({ code, onCountsChange }: { code: string; onCo
   if (!data) return <p className="muted banner">Loading…</p>
 
   const handled = data.items.length - (data.counts.open ?? 0)
-  const shown = data.items.filter((f) => filter === 'all' || (filter === 'open') === (f.status === 'open'))
+  const shown = data.items.filter((f) =>
+    filter === 'all' || (filter === 'handled' ? f.status !== 'open' : f.status === filter))
   const refresh = () => { void load(); onCountsChange?.() }
 
   return (
@@ -129,13 +130,15 @@ export default function ReviewTab({ code, onCountsChange }: { code: string; onCo
         </header>
         <div className="tiles status-tiles">
           {Object.entries(data.statuses).map(([k, v]) => (
-            <div key={k} className={`tile ${k === 'open' && data.counts[k] ? 'warn' : ''}`}>
+            <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)}
+              className={`tile tile-link ${k === 'open' && data.counts[k] ? 'warn' : ''}`}>
               <div className="tile-label">{v}</div><div className="tile-value">{data.counts[k] ?? 0}</div>
               {STATUS_HINT[k] && <div className="tile-note">{STATUS_HINT[k]}</div>}
-            </div>
+            </button>
           ))}
         </div>
         <div className="review-controls">
+          <div className="filter-group">
           <div role="tablist" aria-label="Filter findings" className="seg">
             {(['open', 'handled', 'all'] as const).map((f) => (
               <button key={f} type="button" role="tab" aria-selected={filter === f} onClick={() => setFilter(f)}>
@@ -143,13 +146,15 @@ export default function ReviewTab({ code, onCountsChange }: { code: string; onCo
               </button>
             ))}
           </div>
+          {filter !== 'all' && <button type="button" onClick={() => setFilter('all')}>Show all</button>}
+          </div>
           <label className="check small"><input id="review-internal" type="checkbox" checked={internal} onChange={(e) => setInternal(e.target.checked)} /> Include evaluation and test runs</label>
         </div>
       </section>
 
       <section className="panel wide">
         {shown.length === 0
-          ? <p className="muted">{filter === 'open' ? 'Nothing open. Every finding has a decision.' : filter === 'handled' ? 'No decisions yet.' : 'No findings in this window.'}</p>
+          ? <p className="muted">{filter === 'open' ? 'Nothing open. Every finding has a decision.' : filter === 'handled' ? 'No decisions yet.' : filter === 'all' ? 'No findings in this window.' : `No findings marked “${data.statuses[filter] ?? filter}”.`}</p>
           : shown.map((f) => <FindingCard key={`${f.id}-${f.status}-${f.eval_case}`} f={f} statuses={data.statuses} code={code} onChange={refresh} />)}
       </section>
     </main>

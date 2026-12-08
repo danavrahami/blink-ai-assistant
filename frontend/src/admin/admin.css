@@ -167,9 +167,14 @@
 }
 .tiles button.tile-link.warn { border-top-color: var(--a-yellow); }
 .tile-link:hover { box-shadow: 0 0 0 2px var(--a-yellow); }
+/* Review status tiles filter the list; the selected one is outlined */
+.panel .tiles button.tile-link { border: 1px solid var(--a-line); border-top: 4px solid var(--a-green); }
+.panel .tiles button.tile-link.warn { border-top-color: var(--a-yellow); }
+.tiles button.tile-link[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--a-text); }
 
 /* Review tab */
 .review-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-top: 14px; }
+.filter-group { display: flex; align-items: center; gap: 10px; }
 .seg { display: inline-flex; border: 1px solid var(--a-line); border-radius: 999px; overflow: hidden; }
 .seg button { border: 0; border-radius: 0; padding: 6px 14px; }
 .seg button[aria-selected="true"] { background: var(--a-yellow); font-weight: 600; }
