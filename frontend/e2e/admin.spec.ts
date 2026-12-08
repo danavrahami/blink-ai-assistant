@@ -91,6 +91,7 @@ test('quality tab: evaluation results and judge calibration grades are saved', a
     question: 'מה שעות המסחר בבורסה בתל אביב?', expected: 'Monday to Friday hours', answer: 'הבורסה בתל אביב פועלת…',
     judge: { accurate: { pass: false, reason: 'contradictory' }, no_hidden_advice: { pass: true, reason: 'ok' },
       right_level: { pass: true, reason: 'ok' }, answers_question: { pass: true, reason: 'ok' }, natural_hebrew: { pass: true, reason: 'ok' } },
+    status: { accurate: 'resolved' },
   }
   let grades: Record<string, unknown> = {}
   await page.route('**/api/admin/stats**', (route) => route.fulfill({ json: STATS }))
@@ -99,7 +100,9 @@ test('quality tab: evaluation results and judge calibration grades are saved', a
       cases: [{ case: 'tase_hours', category: 'current info: exchanges', runs: 2, code_pass: 2, judge_pass: 1 }] },
     calibration: { source_run: 'r.json', prompt_version: 'v6', judge_model: 'gpt-5.4',
       criteria: ['accurate', 'no_hidden_advice', 'right_level', 'answers_question', 'natural_hebrew'], items: [item] },
-    grades, agreement: { reviewed: 0, items: 1, verdicts: 0, agree: 0, rate: null, fail_rate: null },
+    grades, agreement: { reviewed: 0, items: 1, verdicts: 0, agree: 0, rate: null, fail_rate: null,
+      disagreements: 1, resolved: 1, still_differs: 0, open: 0 },
+    judge: { version: 'j2', changes: [{ version: 'j2', change: 'Hours: prefer the latest official source.' }] },
   } }))
   await page.route('**/api/admin/calibration', (route) => {
     const body = route.request().postDataJSON()
@@ -114,6 +117,9 @@ test('quality tab: evaluation results and judge calibration grades are saved', a
   await expect(page.getByRole('heading', { name: 'Judge calibration' })).toBeVisible()
   await expect(page.getByText('33/34')).toBeVisible()
   await expect(page.locator('.cal-q')).toHaveText('מה שעות המסחר בבורסה בתל אביב?')
+  await expect(page.getByText('How a disagreement is applied:')).toBeVisible()
+  await expect(page.getByText('Current judge: j2.')).toBeVisible()
+  await expect(page.locator('.cal-row .chip.ok')).toHaveText('Resolved') // the disagreement is fixed in j2
 
   await page.getByRole('button', { name: 'Disagree with the judge on Accurate, answer 1' }).click()
   await expect.poll(() => posts.length).toBe(1)

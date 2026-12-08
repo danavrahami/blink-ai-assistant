@@ -1,8 +1,8 @@
 """Build the judge-calibration set from a saved evaluation run (no API calls).
 
-Picks every answer the judge failed (that's where judge mistakes show up) plus one judge-passed answer per
-selected case, and writes eval/calibration_set.json, which the admin dashboard's Quality tab shows for
-human grading.
+Picks every answer the judge failed (that's where judge mistakes show up) plus one judge-passed answer from each
+case in PASS_CASES (the brief's three questions and three rule checks), so a judge that passes too easily is caught
+too. Writes eval/calibration_set.json, which the admin dashboard's "Calibrate LLM Judge" tab shows for grading.
 
 Run:  .venv/bin/python -m eval.make_calibration_set                      # latest full run
       .venv/bin/python -m eval.make_calibration_set results/<run>.json
@@ -52,9 +52,11 @@ def build(run_path: Path) -> dict:
             "expected": case["expected"],
             "answer": r["answer"],
             "judge": {c: {"pass": r["judge"][c]["pass"], "reason": r["judge"][c]["reason"]} for c in CRITERIA},
+            "market": r.get("market", []),
         })
     return {"source_run": run_path.name, "prompt_version": run.get("prompt_version"),
-            "judge_model": run.get("judge_model"), "criteria": list(CRITERIA), "items": items}
+            "judge_model": run.get("judge_model"), "judge_version": run.get("judge_version", "j1"),
+            "criteria": list(CRITERIA), "items": items}
 
 
 def main() -> None:

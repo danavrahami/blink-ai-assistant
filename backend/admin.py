@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 
 from config import BASE_DIR, settings
+from eval.judge import JUDGE_VERSION, RUBRIC_CHANGES
 from monitoring import _connect, load_calibration
 
 CALIBRATION_SET = BASE_DIR / "eval" / "calibration_set.json"
@@ -203,8 +204,37 @@ def quality() -> dict:
                     fail_agree += choice == "agree"
         agreement = {"reviewed": reviewed, "items": len(calibration["items"]), "verdicts": total,
                      "agree": agree, "rate": agree / total if total else None,
-                     "fail_rate": fail_agree / fail_total if fail_total else None}
+                     "fail_rate": fail_agree / fail_total if fail_total else None,
+                     **_disagreement_status(calibration["items"], grades)}
     added = json.loads((BASE_DIR / "eval" / "added_cases.json").read_text(encoding="utf-8")) \
         if (BASE_DIR / "eval" / "added_cases.json").exists() else []
     return {"evaluation": _latest_eval_summary(), "calibration": calibration, "grades": grades,
-            "agreement": agreement, "added_cases": added}
+            "agreement": agreement, "added_cases": added,
+            "judge": {"version": JUDGE_VERSION, "changes": RUBRIC_CHANGES}}
+
+
+def _disagreement_status(items: list[dict], grades: dict) -> dict:
+    """Per disagreement: is it fixed in the current judge? Sets item["status"][criterion] and returns totals.
+
+    resolved: re-graded with the current rubric and the judge now gives the verdict the human expected.
+    still_differs: re-graded with the current rubric, same verdict as before.
+    open: not re-graded since the disagreement, or the rubric changed since then.
+    """
+    counts = {"disagreements": 0, "resolved": 0, "still_differs": 0, "open": 0}
+    for item in items:
+        rejudged = item.get("rejudged") if item.get("rejudged", {}).get("version") == JUDGE_VERSION else None
+        item["status"] = {}
+        for criterion, choice in grades.get(item["key"], {}).get("verdicts", {}).items():
+            if choice != "disagree":
+                continue
+            expected_pass = not item["judge"][criterion]["pass"]
+            if rejudged is None:
+                status = "open"
+            elif rejudged["judge"][criterion]["pass"] == expected_pass:
+                status = "resolved"
+            else:
+                status = "still_differs"
+            item["status"][criterion] = status
+            counts["disagreements"] += 1
+            counts[status] += 1
+    return counts

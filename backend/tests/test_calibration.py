@@ -31,3 +31,21 @@ def test_agreement_rates(temp_db):
     assert a["reviewed"] == 1
     assert a["verdicts"] == 6 and a["agree"] == 5
     assert a["fail_rate"] == 0.0
+
+
+def test_disagreement_is_open_until_the_current_judge_rechecks_it():
+    item = {"key": "k", "judge": {"accurate": {"pass": False, "reason": "x"}, "right_level": {"pass": True, "reason": "y"}}}
+    grades = {"k": {"verdicts": {"accurate": "disagree", "right_level": "disagree"}}}
+
+    assert admin._disagreement_status([item], grades)["open"] == 2
+
+    # Re-graded with an older rubric: still open.
+    item["rejudged"] = {"version": "j0", "judge": {"accurate": {"pass": True}, "right_level": {"pass": False}}}
+    assert admin._disagreement_status([item], grades)["open"] == 2
+
+    # Re-graded with the current rubric: accurate now passes (as the human said), right_level unchanged.
+    item["rejudged"] = {"version": admin.JUDGE_VERSION,
+                        "judge": {"accurate": {"pass": True}, "right_level": {"pass": True}}}
+    counts = admin._disagreement_status([item], grades)
+    assert (counts["resolved"], counts["still_differs"], counts["open"]) == (1, 1, 0)
+    assert item["status"] == {"accurate": "resolved", "right_level": "still_differs"}

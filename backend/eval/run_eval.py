@@ -18,7 +18,7 @@ from agent import client, run_chat
 from config import settings
 from eval.cases import CASES
 from eval.checks import RunResult, run_check
-from eval.judge import CRITERIA, judge
+from eval.judge import CRITERIA, JUDGE_VERSION, judge, market_reference
 
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
 
@@ -61,6 +61,7 @@ def run_case(case: dict, run: int, use_judge: bool) -> dict:
         "latency_s": round(time.monotonic() - started, 1),
         "checks": [{"check": label, "pass": ok, "detail": detail} for label, ok, detail in checks],
         "judge": verdict,
+        "market": market_reference(market),  # lets the judge re-grade this answer later (calibration)
     }
 
 
@@ -156,7 +157,8 @@ def main() -> None:
     RESULTS_DIR.mkdir(exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     (RESULTS_DIR / f"{stamp}.json").write_text(json.dumps(
-        {"model": settings.model, "judge_model": settings.judge_model, "prompt_version": settings.prompt_version,
+        {"model": settings.model, "judge_model": settings.judge_model, "judge_version": JUDGE_VERSION,
+         "prompt_version": settings.prompt_version,
          "rows": rows}, ensure_ascii=False, indent=1), encoding="utf-8")
     report = summarize(rows, cases, not args.no_judge)
     (RESULTS_DIR / "latest.md").write_text(report, encoding="utf-8")

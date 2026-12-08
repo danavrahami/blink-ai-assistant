@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from 'react'
 
 // Shapes returned by GET /api/admin/quality (backend/admin.py: quality()).
 type Choice = 'agree' | 'disagree'
+type Status = 'open' | 'resolved' | 'still_differs'
 interface Verdict { pass: boolean; reason: string }
 interface Item {
   key: string; case: string; category: string; run: number; question: string; expected: string; answer: string
   judge: Record<string, Verdict>
+  status?: Record<string, Status> // per disagreement: fixed in the current judge?
 }
 interface Quality {
   evaluation: {
@@ -14,13 +16,22 @@ interface Quality {
   } | null
   calibration: { source_run: string; prompt_version: string; judge_model: string; criteria: string[]; items: Item[] } | null
   grades: Record<string, { verdicts: Record<string, Choice>; comment: string; updated_at: string }>
-  agreement: { reviewed: number; items: number; verdicts: number; agree: number; rate: number | null; fail_rate: number | null } | null
+  agreement: {
+    reviewed: number; items: number; verdicts: number; agree: number; rate: number | null; fail_rate: number | null
+    disagreements: number; resolved: number; still_differs: number; open: number
+  } | null
+  judge?: { version: string; changes: { version: string; change: string }[] }
   added_cases?: { id: string; category: string; messages: { content: string }[]; expected: string; source: string; added_at: string }[]
 }
 
 const LABELS: Record<string, string> = {
   accurate: 'Accurate', no_hidden_advice: 'No hidden advice', right_level: 'Right level',
   answers_question: 'Answers the question', natural_hebrew: 'Natural Hebrew',
+}
+const STATUS_LABEL: Record<Status, string> = {
+  open: 'Open: not re-checked with the current judge',
+  resolved: 'Resolved: the current judge now agrees with you',
+  still_differs: 'Still differs: the current judge gives the same verdict',
 }
 const pct = (v: number | null | undefined) => (v == null ? '—' : `${Math.round(v * 100)}%`)
 // Answers are shown as plain text: drop link targets and Markdown emphasis.
@@ -124,12 +135,37 @@ export default function QualityTab({ code }: { code: string }) {
           <p>Do you agree with the LLM judge? Grade its verdicts on saved answers; nothing here calls the API.
             {cal && ` Answers from ${cal.source_run} (prompt ${cal.prompt_version}), judge ${cal.judge_model}.`}</p>
         </header>
+        {cal && (
+          <div className="cal-explain small">
+            <p><b>How these {cal.items.length} answers were picked:</b> every answer the judge failed in that run
+              ({cal.items.filter((i) => !Object.values(i.judge).every((v) => v.pass)).length}), plus one answer it
+              passed from each of a few key cases (the brief’s three questions, a shared password, a dual-listed stock,
+              a Tel Aviv–only stock). Failed answers show a judge that is too strict; the passed ones, a judge that is
+              too lenient.</p>
+            <p><b>How a disagreement is applied:</b></p>
+            <ol>
+              <li>Click Disagree and say why in the comment.</li>
+              <li>A developer fixes the judge’s rubric in <code>backend/eval/judge.py</code> and bumps its version, or
+                fixes the case’s expected answer in <code>backend/eval/cases.py</code>.</li>
+              <li><code>python -m eval.rejudge_calibration</code> re-grades only the answers you disagreed on, with the
+                new rubric (about one judge call each).</li>
+              <li>Each disagreement then shows <span className="chip ok">Resolved</span>,
+                <span className="chip bad">Still differs</span> or <span className="chip">Open</span> (not re-checked
+                with the current judge yet).</li>
+            </ol>
+            {data.judge && (
+              <p><b>Current judge: {data.judge.version}.</b>{' '}
+                {data.judge.changes.map((c) => `${c.version}: ${c.change}`).join(' ')}</p>
+            )}
+          </div>
+        )}
         {!cal ? <p className="muted">No calibration set. Run: python -m eval.make_calibration_set</p> : (
           <>
             <div className="tiles">
               <div className="tile"><div className="tile-label">Answers fully reviewed</div><div className="tile-value">{ag?.reviewed ?? 0}/{cal.items.length}</div></div>
               <div className="tile"><div className="tile-label">Agreement with the judge</div><div className="tile-value">{pct(ag?.rate)}</div><div className="tile-note">{ag?.agree ?? 0} of {ag?.verdicts ?? 0} verdicts</div></div>
               <div className="tile"><div className="tile-label">Agreement where the judge said fail</div><div className="tile-value">{pct(ag?.fail_rate)}</div><div className="tile-note">where judge mistakes usually are</div></div>
+              <div className={`tile ${ag?.open ? 'warn' : ''}`}><div className="tile-label">Disagreements resolved</div><div className="tile-value">{ag?.resolved ?? 0}/{ag?.disagreements ?? 0}</div><div className="tile-note">{ag?.open ?? 0} open · {ag?.still_differs ?? 0} still differ</div></div>
             </div>
             {cal.items.map((item, idx) => {
               const g = data.grades[item.key]?.verdicts ?? {}
@@ -147,7 +183,12 @@ export default function QualityTab({ code }: { code: string }) {
                     <div key={c} className="cal-row">
                       <span>{LABELS[c] ?? c}</span>
                       <span className={`verdict ${item.judge[c].pass ? 'pass' : 'fail'}`}>{item.judge[c].pass ? 'pass' : 'fail'}</span>
-                      <span className="muted small">{item.judge[c].reason}</span>
+                      <span className="muted small">{item.judge[c].reason}
+                        {item.status?.[c] && (
+                          <> <span className={`chip ${item.status[c] === 'resolved' ? 'ok' : item.status[c] === 'still_differs' ? 'bad' : ''}`}
+                            title={STATUS_LABEL[item.status[c]]}>{STATUS_LABEL[item.status[c]].split(':')[0]}</span></>
+                        )}
+                      </span>
                       <span className="cal-btns">
                         {(['agree', 'disagree'] as Choice[]).map((choice) => (
                           <button key={choice} type="button" className={choice} aria-pressed={g[c] === choice}

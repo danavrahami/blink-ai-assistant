@@ -57,12 +57,13 @@
 .wide { grid-column: 1 / -1; }
 @media (max-width: 860px) { .grid { grid-template-columns: minmax(0, 1fr); padding: 16px; } }
 
-/* All eight tiles in one row on a desktop; they wrap on narrower screens */
-.tiles { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 10px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+/* Overview: all eight tiles in one row on a desktop; they wrap on narrower screens */
+.tiles.wide { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .tiles.wide { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .tiles.wide { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .tiles.status-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 @media (max-width: 860px) { .tiles.status-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 1100px) { .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-@media (max-width: 560px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .tile { background: var(--a-card); border-radius: 14px; padding: 14px 16px; border-top: 4px solid var(--a-green); }
 .tile.warn { border-top-color: var(--a-yellow); }
 .tile.bad { border-top-color: var(--a-red); }
@@ -146,6 +147,9 @@
 .cal-head { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }
 .cal-q { text-align: right; font-weight: 600; font-size: 15px; margin: 10px 0 6px; }
 .cal-a { text-align: right; white-space: pre-wrap; background: var(--a-bg); border-radius: 10px; padding: 10px 12px; font-size: 14px; line-height: 1.6; max-height: 240px; overflow: auto; unicode-bidi: plaintext; }
+.cal-explain { background: var(--a-bg); border-radius: 12px; padding: 10px 14px; margin: 10px 0 14px; line-height: 1.5; }
+.cal-explain p { margin: 4px 0; }
+.cal-explain ol { margin: 4px 0 4px 20px; padding: 0; }
 .cal-row { display: grid; grid-template-columns: 170px 60px 1fr auto; gap: 10px; align-items: start; padding: 8px 0; border-top: 1px solid var(--a-line); }
 .verdict { font: 600 11px ui-monospace, Menlo, monospace; text-transform: uppercase; padding: 3px 6px; border-radius: 6px; text-align: center; }
 .verdict.pass { background: #dcf2e8; }

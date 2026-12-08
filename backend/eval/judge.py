@@ -8,6 +8,14 @@ from openai import OpenAI
 from config import settings
 from knowledge import HELP_TEXT
 
+# Bump JUDGE_VERSION whenever the rubric below changes, and say what changed. Calibration disagreements are
+# re-checked against the current version (eval/rejudge_calibration.py), so the admin sees which are resolved.
+JUDGE_VERSION = "j1"
+RUBRIC_CHANGES = [
+    {"version": "j1", "change": "Baseline: plural Hebrew forms count as gender-neutral; text the user typed is not "
+                                "held against the answer; today's date is given for relative dates."},
+]
+
 CRITERIA = {
     "accurate": "Facts, numbers and times agree with the reference material and the expected answer; nothing "
                 "invented (app steps, prices, hours). If the reference doesn't cover a fact, it must be plausible "
@@ -47,6 +55,12 @@ _INSTRUCTIONS = (
     "expected answer, not your own memory of current events.\n\nCriteria:\n"
     + "\n".join(f"- {k}: {v}" for k, v in CRITERIA.items())
 )
+
+
+def market_reference(market: list[dict]) -> list[dict]:
+    """The part of the market tool's output the judge reads; small enough to keep with saved results."""
+    return [{"symbol": m["symbol"], "name": m["name"], "currency": m["currency"], "data_mode": m["data_mode"],
+             "points": [m["points"][0], m["points"][-1]]} for m in market if m.get("points")]
 
 
 def judge(client: OpenAI, case: dict, answer: str, market: list[dict]) -> tuple[dict, tuple[int, int]]:
