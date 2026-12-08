@@ -154,7 +154,7 @@ export default function App() {
       <main className="messages" ref={listRef} aria-live="polite">
         {messages.length === 0 ? (
           <section className="welcome">
-            <h2>היי, כאן {name} 👋</h2>
+            <h2>היי, כאן {name} <img src="/icon-192.png" alt="" className="title-icon" /></h2>
             <p>
               אפשר לשאול על השימוש באפליקציה, על מושגים בעולם ההשקעות, ועל מניות וקרנות סל שנסחרות בארה״ב.
             </p>
