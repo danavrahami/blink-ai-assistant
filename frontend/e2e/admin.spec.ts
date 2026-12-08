@@ -54,6 +54,9 @@ test('asks for the admin code, rejects a wrong one, then shows every section', a
   await page.getByRole('button', { name: 'Refresh', exact: true }).click()
   await expect(page.locator('.avatar-btn img')).toHaveClass(/spin/)
   await expect.poll(() => refreshes).toBeGreaterThan(before)
+  const afterButton = refreshes
+  await page.getByRole('button', { name: 'Refresh dashboard (Blinky icon)' }).click()
+  await expect.poll(() => refreshes).toBeGreaterThan(afterButton)
   await expect(page.locator('.tile-value').first()).toHaveText('42')
   await expect(page.getByText('88%')).toBeVisible() // help-file coverage
   await expect(page.getByRole('list', { name: 'Unsupported ticker requests' })).toContainText('LUMI')

@@ -239,7 +239,7 @@ export default function AdminPage() {
     <div className="admin" dir="ltr" lang="en">
       <header className="admin-top">
         <div className="brand">
-          <button type="button" className="avatar-btn" aria-label="Refresh" onClick={refresh} disabled={loading}>
+          <button type="button" className="avatar-btn" aria-label="Refresh dashboard (Blinky icon)" onClick={refresh} disabled={loading}>
             <img src="/icon-192.png" alt="" width={32} height={32} className={spinning ? 'spin' : ''}
               onAnimationEnd={() => setSpinning(false)} />
           </button>
