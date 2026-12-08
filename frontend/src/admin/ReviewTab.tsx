@@ -98,7 +98,7 @@ function FindingCard({ f, statuses, code, onChange }: {
 export default function ReviewTab({ code, onCountsChange }: { code: string; onCountsChange?: () => void }) {
   const [data, setData] = useState<Review | null>(null)
   const [error, setError] = useState('')
-  const [filter, setFilter] = useState<string>('open') // 'open' | 'handled' | 'all' | a status key
+  const [filter, setFilter] = useState<string>('open') // a status key, or 'all'
   const [internal, setInternal] = useState(false)
 
   const load = useCallback(async () => {
@@ -116,9 +116,7 @@ export default function ReviewTab({ code, onCountsChange }: { code: string; onCo
   if (error) return <p className="error-text banner">{error}</p>
   if (!data) return <p className="muted banner">Loading…</p>
 
-  const handled = data.items.length - (data.counts.open ?? 0)
-  const shown = data.items.filter((f) =>
-    filter === 'all' || (filter === 'handled' ? f.status !== 'open' : f.status === filter))
+  const shown = data.items.filter((f) => filter === 'all' || f.status === filter)
   const refresh = () => { void load(); onCountsChange?.() }
 
   return (
@@ -128,6 +126,10 @@ export default function ReviewTab({ code, onCountsChange }: { code: string; onCo
           <h2>Review</h2>
           <p>Findings from real usage in the last 30 days. Give each a decision; turn the ones worth keeping into evaluation cases, so the same problem is tested on every future change.</p>
         </header>
+        <div className="filter-bar">
+          <label className="check small"><input id="review-internal" type="checkbox" checked={internal} onChange={(e) => setInternal(e.target.checked)} /> Include evaluation and test runs</label>
+          <button type="button" disabled={filter === 'all'} onClick={() => setFilter('all')}>Clear filter</button>
+        </div>
         <div className="tiles status-tiles">
           {Object.entries(data.statuses).map(([k, v]) => (
             <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)}
@@ -137,24 +139,11 @@ export default function ReviewTab({ code, onCountsChange }: { code: string; onCo
             </button>
           ))}
         </div>
-        <div className="review-controls">
-          <div className="filter-group">
-          <div role="tablist" aria-label="Filter findings" className="seg">
-            {(['open', 'handled', 'all'] as const).map((f) => (
-              <button key={f} type="button" role="tab" aria-selected={filter === f} onClick={() => setFilter(f)}>
-                {f === 'open' ? `Open (${data.counts.open ?? 0})` : f === 'handled' ? `Handled (${handled})` : `All (${data.items.length})`}
-              </button>
-            ))}
-          </div>
-          {filter !== 'all' && <button type="button" onClick={() => setFilter('all')}>Show all</button>}
-          </div>
-          <label className="check small"><input id="review-internal" type="checkbox" checked={internal} onChange={(e) => setInternal(e.target.checked)} /> Include evaluation and test runs</label>
-        </div>
       </section>
 
       <section className="panel wide">
         {shown.length === 0
-          ? <p className="muted">{filter === 'open' ? 'Nothing open. Every finding has a decision.' : filter === 'handled' ? 'No decisions yet.' : filter === 'all' ? 'No findings in this window.' : `No findings marked “${data.statuses[filter] ?? filter}”.`}</p>
+          ? <p className="muted">{filter === 'open' ? 'Nothing open. Every finding has a decision.' : filter === 'all' ? 'No findings in this window.' : `No findings marked “${data.statuses[filter] ?? filter}”.`}</p>
           : shown.map((f) => <FindingCard key={`${f.id}-${f.status}-${f.eval_case}`} f={f} statuses={data.statuses} code={code} onChange={refresh} />)}
       </section>
     </main>

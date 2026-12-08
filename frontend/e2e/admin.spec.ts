@@ -163,12 +163,13 @@ test('review tab: findings get a status and can become evaluation cases', async 
   await expect.poll(() => triage.length).toBeGreaterThan(0)
   expect(triage.at(-1)).toMatchObject({ finding_id: 'tool:7', status: 'fixed', note: 'index, not a ticker: fixed in v8' })
   await expect(page.getByText('Nothing open. Every finding has a decision.')).toBeVisible()
-  await page.getByRole('tab', { name: 'Handled (1)' }).click() // decided findings move to Handled
+  await page.getByRole('button', { name: /^Fixed/ }).click() // a status tile filters the list
   await expect(page.locator('.finding-q')).toHaveText('איך הלך ה-S&P 500 בשנה האחרונה?')
-  await page.getByRole('button', { name: /^Content team/ }).click() // a status tile filters the list
+  await page.getByRole('button', { name: /^Content team/ }).click()
   await expect(page.getByText('No findings marked “Content team”.')).toBeVisible()
-  await page.getByRole('button', { name: 'Show all' }).click()
+  await page.getByRole('button', { name: 'Clear filter' }).click()
   await expect(page.locator('.finding-q')).toHaveText('איך הלך ה-S&P 500 בשנה האחרונה?')
+  await expect(page.getByRole('button', { name: 'Clear filter' })).toBeDisabled()
 })
 
 test('@live admin dashboard with the real log', async ({ page }) => {

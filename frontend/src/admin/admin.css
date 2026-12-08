@@ -174,7 +174,7 @@
 
 /* Review tab */
 .review-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-top: 14px; }
-.filter-group { display: flex; align-items: center; gap: 10px; }
+.filter-bar { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: flex-end; margin: 10px 0; }
 .seg { display: inline-flex; border: 1px solid var(--a-line); border-radius: 999px; overflow: hidden; }
 .seg button { border: 0; border-radius: 0; padding: 6px 14px; }
 .seg button[aria-selected="true"] { background: var(--a-yellow); font-weight: 600; }
