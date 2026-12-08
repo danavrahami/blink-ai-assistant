@@ -63,6 +63,7 @@ Open **http://localhost:5173**. For the phone view use Chrome's device toolbar (
 ```mermaid
 flowchart TB
   UI["React + Vite + TypeScript (installable web app)<br/>Hebrew RTL chat · charts · sources · feedback"]
+  S["Scope check (small model call)<br/>unrelated → fixed reply · mixed → note"]
   API["FastAPI · agent loop (OpenAI Responses API)<br/>system prompt = rules + today's date + blink_help.md"]
   G["Runtime guard (code)<br/>advice · credentials · prices · Hebrew · offers"]
   T1["web_search (built in)"]
@@ -71,13 +72,13 @@ flowchart TB
   T4["convert_time<br/>IANA time-zone database"]
   DB[("SQLite log<br/>answers · tool calls · feedback")]
   ADM["/admin dashboard"]
-  UI -- "POST /api/chat · streamed (SSE)" --> API
+  UI -- "POST /api/chat · streamed (SSE)" --> S --> API
   API --> T1 & T2 & T3 & T4
   API --> G --> UI
   API --> DB --> ADM
 ```
 
-- **Backend** (`backend/`): `app.py` (API), `agent.py` (agent loop and streaming), `prompts.py`, `guard.py`, `monitoring.py` (SQLite log), `admin.py` (dashboard metrics), `tools/` (market data, Blink-site search, time zones), `knowledge/blink_help.md`, `data/snapshot/` (recorded prices for 11 tickers).
+- **Backend** (`backend/`): `app.py` (API), `agent.py` (agent loop and streaming), `scope.py` (scope check), `prompts.py`, `guard.py`, `monitoring.py` (SQLite log), `admin.py` (dashboard metrics), `tools/` (market data, Blink-site search, time zones), `knowledge/blink_help.md`, `data/snapshot/` (recorded prices for 11 tickers).
 - **Frontend** (`frontend/`): `src/App.tsx` (chat), `src/components/` (Markdown with right-to-left number handling, charts, sources and feedback), `src/admin/` (dashboard), `e2e/` (Playwright tests).
 - **Docs** (`docs/`): demo checklist and README images.
 
@@ -86,13 +87,14 @@ flowchart TB
 - **The help summary sits in the system prompt** (about 10 KB), rather than in a search index. Every answer cites the section's Blink page. Questions it doesn't cover go to a search limited to heyblink.com, then to Blink support. App steps are never invented.
 - **Numbers are calculated in code, never by the model.** The market tool returns the change, percentage, high and low ready-made; the time-zone tool converts exchange hours per date (US and Israeli clock changes fall on different dates).
 - **Rules are enforced in layers.** The prompt states them; tool descriptions and tool results repeat them; a code guard checks every answer (bare yes/no to a buy question, advice wording, requests for credentials, prices taken from web search, gendered self-reference, trailing offers) and regenerates or patches it.
+- **Scope: investing, markets and Blink.** Questions next to them (inflation, interest rates, market holidays) are answered. A small model call checks each question first: clearly unrelated ones (weather, recipes) get a fixed redirect with no web search; mixed ones are answered for the market part only. A prompt rule alone wasn't enough: the model searched the web and reported the weather forecast in 4 of 6 evaluation runs. The check adds about one second and a fraction of a cent per question, and fails open if it errors.
 - **Stateless server.** The browser keeps the conversation and knowledge level; the server stores only an anonymous log for monitoring.
 - **Market data survives failures:** cache (10 minutes) → live Yahoo → recorded snapshot (clearly labelled) → synthetic data (test symbols only).
 
 ## Tests and evaluation
 
 ```bash
-cd backend && .venv/bin/python -m pytest              # 64 unit tests, no network
+cd backend && .venv/bin/python -m pytest              # 67 unit tests, no network
 cd frontend && npm run test:e2e                       # 19 UI tests, mocked API, phone emulation
 cd frontend && npm run test:e2e:live                  # the 3 example questions + dashboard, real model
 cd backend && .venv/bin/python -m eval.run_eval       # evaluation set: 19 cases × 2 runs
@@ -106,7 +108,7 @@ Across prompt versions v4 → v6, runs passing every code check went from 26/34 
 
 ## Monitoring
 
-Every answer is logged with its source (help file, Blink-site search, web search, market data, general knowledge, support referral), tools, tokens, latency, guard result, knowledge level, prompt version and 👍/👎 feedback with a reason. The **admin dashboard** at `/admin` has three tabs that form one improvement loop:
+Every answer is logged with its source (help file, Blink-site search, web search, market data, general knowledge, support referral, out of scope), tools, tokens, latency, guard result, knowledge level, prompt version and 👍/👎 feedback with a reason. The **admin dashboard** at `/admin` has three tabs that form one improvement loop:
 
 | Tab | Question it answers | Contents |
 |---|---|---|

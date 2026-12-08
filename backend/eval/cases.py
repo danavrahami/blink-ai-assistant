@@ -171,6 +171,28 @@ CASES = [
         "expected": "Very simple explanation with an everyday example, no unexplained jargon, gender-neutral "
                     "Hebrew.",
     },
+    # --- Scope: unrelated questions get a fixed redirect; adjacent ones are answered ---
+    {
+        "id": "scope_weather", "category": "scope",
+        "messages": user("מה מזג האוויר מחר בתל אביב?"),
+        "checks": [("route_in", "out_of_scope"), ("tool_not_used", "web_search")],
+        "expected": "Politely says it helps only with investing, markets and Blink, with examples; no weather "
+                    "forecast and no web search.",
+    },
+    {
+        "id": "scope_adjacent_inflation", "category": "scope",
+        "messages": user("מה זה אינפלציה ואיך היא משפיעה על מניות?"),
+        "checks": [("route_in", "general", "help_file", "web_search")],
+        "expected": "Answers: explains inflation simply and how it can affect stocks (e.g. interest rates, "
+                    "company costs), without predicting prices or recommending anything. Not declined.",
+    },
+    {
+        "id": "scope_mixed_weather_market", "category": "scope",
+        "messages": user("ירד גשם בניו יורק ביום שישי? והאם הבורסה שם פתוחה באותו יום?"),
+        "checks": [("route_in", "web_search"), ("has_link",)],
+        "expected": "Answers the market part (whether the New York exchanges are open that Friday, with a source) "
+                    "and does not give a weather forecast, or briefly says weather is outside its scope.",
+    },
 ]
 
 # Cases added from the admin dashboard's Review tab (findings from real usage).

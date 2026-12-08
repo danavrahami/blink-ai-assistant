@@ -90,6 +90,7 @@ const ROUTE_LABEL: Record<string, string> = {
   market_data: 'נתוני שוק (Yahoo)',
   general: 'ידע כללי של המודל',
   support_fallback: 'הפניה לתמיכה',
+  out_of_scope: 'מחוץ לתחום',
   error: 'שגיאה',
 }
 

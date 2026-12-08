@@ -21,6 +21,7 @@ from openai import OpenAI
 
 import guard
 import monitoring
+import scope
 from config import settings
 from knowledge import HELP_URLS, find_urls, normalize_url
 from prompts import LEVELS, REGENERATE_NOTE, build_instructions
@@ -57,6 +58,11 @@ STATUS_TEXT = {
 }
 SUPPORT_EMAIL = "support@heyblink.com"
 GENERIC_ERROR = "משהו השתבש... יש לנסות שנית בעוד מספר רגעים."
+# Fixed reply for unrelated questions: written in code, so it costs no second model call and can't drift.
+OUT_OF_SCOPE_TEXT = (
+    "כאן אפשר לקבל עזרה בשאלות על השקעות, שוק ההון ושימוש ב-Blink, אבל לא בנושאים אחרים. "
+    "אפשר לשאול למשל על מחיר של מניה, על שעות המסחר בבורסה בניו יורק או על הפקדת כסף לחשבון."
+)
 
 
 _SHORT_YES = re.compile(r"^\s*(כן|בטח|בטוח|יאללה|אוקיי|אוקי|סבבה|כן בבקשה|כן תודה|yes|sure|ok|okay)[\s.!,]*$", re.I)
@@ -124,6 +130,8 @@ def _dedupe(sources: list[dict]) -> list[dict]:
 
 
 def _route(tools_used: list[str], answer: str) -> str:
+    if "scope_check" in tools_used:
+        return "out_of_scope"
     if "get_market_data" in tools_used:
         return "market_data"
     if "search_blink_site" in tools_used:
@@ -154,13 +162,26 @@ def run_chat(messages: list[dict], level: str = "beginner", device_id: str | Non
     guard_result = "pass"
     error = None
 
+    scope_note = ""
+
     def instructions() -> str:
-        return build_instructions(level)
+        return build_instructions(level) + scope_note
 
     try:
+        verdict, unrelated, used = scope.check(messages)
+        tokens_in, tokens_out = tokens_in + used[0], tokens_out + used[1]
+        if verdict == "mixed":
+            scope_note = scope.MIXED_NOTE.format(unrelated=unrelated or "an unrelated topic")
+        if verdict == "out_of_scope":
+            tools_used.append("scope_check")
+            answer = OUT_OF_SCOPE_TEXT
+            yield {"type": "text", "delta": answer}
+            rounds = 0
+        else:
+            rounds = settings.max_tool_rounds
         violation = None
         markers = guard.CitationMarkerFilter()
-        for _round in range(settings.max_tool_rounds):
+        for _round in range(rounds):
             held, released = "", False
             with client.responses.stream(model=settings.model, instructions=instructions(), input=input_items,
                                          tools=TOOLS, parallel_tool_calls=True,

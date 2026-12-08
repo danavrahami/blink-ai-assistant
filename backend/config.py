@@ -29,7 +29,7 @@ class Settings:
     price_input_per_m: float = float(os.getenv("PRICE_INPUT_PER_M", "0.75"))
     price_output_per_m: float = float(os.getenv("PRICE_OUTPUT_PER_M", "4.5"))
     price_per_search: float = float(os.getenv("PRICE_PER_SEARCH", "0.01"))
-    prompt_version: str = "v8"
+    prompt_version: str = "v9"
     max_tool_rounds: int = 5
     max_history_messages: int = 12
 

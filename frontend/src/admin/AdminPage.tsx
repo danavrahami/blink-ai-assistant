@@ -42,6 +42,7 @@ const ROUTES: [string, string, string][] = [
   ['market_data', 'Market data', 'var(--a-yellow)'],
   ['general', 'General knowledge', 'var(--a-grey)'],
   ['support_fallback', 'Support referral', 'var(--a-pink)'],
+  ['out_of_scope', 'Out of scope', 'var(--a-muted)'],
   ['error', 'Error', 'var(--a-red)'],
 ]
 const MODE_COLORS: Record<string, string> = {
