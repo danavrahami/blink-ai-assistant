@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { devices, expect, test } from '@playwright/test'
 import { SHOTS } from './fixtures'
 
@@ -102,7 +103,8 @@ test('quality tab: evaluation results and judge calibration grades are saved', a
       criteria: ['accurate', 'no_hidden_advice', 'right_level', 'answers_question', 'natural_hebrew'], items: [item] },
     grades, agreement: { reviewed: 0, items: 1, verdicts: 0, agree: 0, rate: null, fail_rate: null,
       disagreements: 1, resolved: 1, still_differs: 0, open: 0 },
-    judge: { version: 'j2', changes: [{ version: 'j2', change: 'Hours: prefer the latest official source.' }] },
+    judge: { version: 'j2', changes: [{ version: 'j2', change: 'Hours: prefer the latest official source.' }],
+      labels: { accurate: 'Accurate (from the backend)' } },
   } }))
   await page.route('**/api/admin/calibration', (route) => {
     const body = route.request().postDataJSON()
@@ -121,10 +123,11 @@ test('quality tab: evaluation results and judge calibration grades are saved', a
   await expect(page.getByText('Current judge: j2.')).toBeVisible()
   await expect(page.locator('.cal-row .chip.ok')).toHaveText('Resolved') // the disagreement is fixed in j2
 
-  await page.getByRole('button', { name: 'Disagree with the judge on Accurate, answer 1' }).click()
+  // Criterion names come from the backend when it sends them.
+  await page.getByRole('button', { name: 'Disagree with the judge on Accurate (from the backend), answer 1' }).click()
   await expect.poll(() => posts.length).toBe(1)
   expect(posts[0]).toMatchObject({ key: 'tase_hours__run1', verdicts: { accurate: 'disagree' } })
-  await page.getByRole('button', { name: 'Agree with all five' }).click()
+  await page.getByRole('button', { name: 'Agree with all 5' }).click()
   await expect.poll(() => posts.length).toBe(2)
   await expect(page).toHaveURL(/#quality$/)
 })
@@ -179,13 +182,87 @@ test('review tab: findings get a status and can become evaluation cases', async 
 })
 
 test('@live admin dashboard with the real log', async ({ page }) => {
-  const env = readFileSync('../backend/.env', 'utf-8')
+  // Paths relative to this file, so the suite also runs from the repo root.
+  const envFile = fileURLToPath(new URL('../../backend/.env', import.meta.url))
+  const env = existsSync(envFile) ? readFileSync(envFile, 'utf-8') : ''
   const code = env.match(/^ADMIN_CODE=(.+)$/m)?.[1]?.trim()
   test.skip(!code, 'ADMIN_CODE is not set in backend/.env')
   await page.goto('/admin')
   await page.getByLabel('Admin code').fill(code!)
   await page.getByRole('button', { name: 'Open dashboard' }).click()
   await page.getByLabel('Include evaluation and test runs').check()
-  await expect(page.locator('.tile-value').first()).not.toHaveText('0')
+  // Holds on a fresh install too, when the log is still empty.
+  await expect(page.getByRole('heading', { name: 'Budget', exact: true })).toBeVisible()
+  await expect(page.locator('.tile-value').first()).toHaveText(/^\d+$/)
   await page.screenshot({ path: `${SHOTS}/admin-dashboard.png`, fullPage: true })
+})
+
+test('a slow reply for an old time window does not overwrite the newer one', async ({ page }) => {
+  await page.route('**/api/admin/stats**', async (route) => {
+    const days = Number(new URL(route.request().url()).searchParams.get('days'))
+    if (days === 1) await new Promise((resolve) => setTimeout(resolve, 1500)) // the 24-hour reply arrives last
+    return route.fulfill({ json: { ...STATS, window_days: days, overview: { ...STATS.overview, questions: days } } })
+  })
+  await page.goto('/admin')
+  await page.getByLabel('Admin code').fill('right-code')
+  await page.getByRole('button', { name: 'Open dashboard' }).click()
+  await expect(page.locator('.tile-value').first()).toHaveText('7')
+
+  await page.locator('#admin-days').selectOption('1')
+  await page.locator('#admin-days').selectOption('30')
+  await expect(page.locator('.tile-value').first()).toHaveText('30')
+  await page.waitForTimeout(2000) // let the slow 24-hour reply arrive
+  await expect(page.locator('.tile-value').first()).toHaveText('30')
+})
+
+test('a failed grade save is shown on its card and rolled back; the tab stays usable', async ({ page }) => {
+  const pass = { pass: true, reason: 'ok' }
+  const item = {
+    context: [{ role: 'user', content: 'מתי נסגר נאסד״ק?' }, { role: 'assistant', content: 'ב-**20:00**.' }],
+    key: 'r:tase_hours__run1', case: 'tase_hours', category: 'current info: exchanges', run: 1,
+    question: 'מה שעות המסחר בבורסה בתל אביב?', expected: 'Monday to Friday hours', answer: 'הבורסה בתל אביב פועלת…',
+    judge: { accurate: pass, no_hidden_advice: pass, right_level: pass, answers_question: pass, natural_hebrew: pass },
+  }
+  await page.route('**/api/admin/stats**', (route) => route.fulfill({ json: STATS }))
+  await page.route('**/api/admin/quality', (route) => route.fulfill({ json: {
+    evaluation: null, grades: {}, agreement: null,
+    calibration: { source_run: 'r.json', prompt_version: 'v6', judge_model: 'gpt-5.4', criteria: Object.keys(item.judge), items: [item] },
+  } }))
+  await page.route('**/api/admin/calibration', (route) => route.fulfill({ status: 500, json: { detail: 'db locked' } }))
+  await page.goto('/admin')
+  await page.getByLabel('Admin code').fill('x')
+  await page.getByRole('button', { name: 'Open dashboard' }).click()
+  await page.getByRole('tab', { name: 'Calibrate LLM Judge' }).click()
+
+  const disagree = page.getByRole('button', { name: 'Disagree with the judge on Accurate, answer 1' })
+  await disagree.click()
+  await expect(page.locator('.cal-card')).toContainText('Could not save that grade')
+  await expect(disagree).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.locator('.cal-q')).toBeVisible() // the cards are still there
+  // A multi-turn case shows its earlier turns above the graded question.
+  await expect(page.locator('.cal-context')).toHaveText(['User: מתי נסגר נאסד״ק?', 'Blinky: ב-20:00.'])
+})
+
+test('a failed review reload shows an error above the list, and the next good load clears it', async ({ page }) => {
+  const statuses = { open: 'Open', fixed: 'Fixed', content: 'Content team', wont_fix: 'Not a bug', test: 'Test traffic' }
+  const finding = { id: 'down:1', kind: 'thumbs_down', status: 'open', note: '', eval_case: null, ts: '2026-12-08T13:25:00+00:00',
+    question: 'מה זה קרן סל?', answer: 'קרן סל היא…', route: 'general', prompt_version: 'v6', detail: 'לא ברור' }
+  await page.route('**/api/admin/stats**', (route) => route.fulfill({ json: STATS }))
+  await page.route('**/api/admin/review**', (route) => {
+    const internal = new URL(route.request().url()).searchParams.get('include_internal') === 'true'
+    return internal
+      ? route.fulfill({ status: 500, json: { detail: 'database is locked' } })
+      : route.fulfill({ json: { statuses, counts: { open: 1 }, items: [finding], added_cases: [] } })
+  })
+  await page.goto('/admin#review')
+  await page.getByLabel('Admin code').fill('x')
+  await page.getByRole('button', { name: 'Open dashboard' }).click()
+  await expect(page.locator('.finding-q')).toHaveText('מה זה קרן סל?')
+
+  const internal = page.locator('#review-internal')
+  await internal.check()
+  await expect(page.getByRole('alert')).toHaveText('database is locked')
+  await expect(page.locator('.finding-q')).toBeVisible() // the list and the filters stay usable
+  await internal.uncheck()
+  await expect(page.getByRole('alert')).toHaveCount(0)
 })

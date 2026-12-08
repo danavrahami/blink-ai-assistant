@@ -15,8 +15,10 @@ from urllib.parse import quote
 
 import yfinance as yf
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # run as a script from backend/
+from config import SNAPSHOT_DIR as OUT_DIR  # noqa: E402  (after the path tweak)
+
 DEFAULT_SYMBOLS = ["AAPL", "MSFT", "SPY", "QQQ", "VOO", "NVDA", "TSLA", "AMZN", "GOOGL", "META", "TEVA"]
-OUT_DIR = Path(__file__).resolve().parent.parent / "data" / "snapshot"
 COLUMNS = ["Open", "High", "Low", "Close", "Adj Close", "Volume"]
 METRICS = ["longName", "sector", "industry", "marketCap", "trailingPE", "forwardPE",
            "totalRevenue", "profitMargins", "dividendYield", "financialCurrency"]

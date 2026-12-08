@@ -6,6 +6,15 @@ interface ChatRequest {
   device_id: string
 }
 
+/** The server answered with an error status, as opposed to not being reachable at all. */
+export class ChatHttpError extends Error {
+  status: number
+  constructor(status: number) {
+    super(`HTTP ${status}`)
+    this.status = status
+  }
+}
+
 /** POST /api/chat and call onEvent for every server-sent event until the stream ends. */
 export async function streamChat(
   body: ChatRequest,
@@ -18,7 +27,7 @@ export async function streamChat(
     body: JSON.stringify(body),
     signal,
   })
-  if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
+  if (!res.ok || !res.body) throw new ChatHttpError(res.status)
 
   const reader = res.body.getReader()
   const decoder = new TextDecoder()
@@ -38,12 +47,14 @@ export async function streamChat(
   }
 }
 
+/** Throws when the feedback wasn't saved, so the UI can say so instead of thanking the user. */
 export async function sendFeedback(answerId: string, rating: 'up' | 'down', reason?: string, comment?: string) {
-  await fetch('/api/feedback', {
+  const res = await fetch('/api/feedback', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ answer_id: answerId, rating, reason, comment }),
   })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
 }
 
 export async function getConfig(): Promise<{ assistant_name: string }> {

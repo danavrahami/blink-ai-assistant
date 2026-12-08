@@ -24,7 +24,6 @@
 .admin code { font-size: 12px; background: var(--a-bg); padding: 1px 5px; border-radius: 4px; }
 .admin .muted { color: var(--a-muted); }
 .admin .small { font-size: 12px; }
-.admin .nowrap { white-space: nowrap; }
 .admin button, .admin select {
   font: inherit; border: 1px solid var(--a-line); background: var(--a-card); border-radius: 8px; padding: 6px 12px;
 }
@@ -88,27 +87,15 @@
 .meter-fill.warn { background: var(--a-yellow); }
 .meter-fill.bad { background: var(--a-red); }
 
-.bars { display: flex; align-items: flex-end; gap: 6px; height: 120px; margin-top: 12px; border-bottom: 1px solid var(--a-line); }
+.bars { display: flex; align-items: flex-end; gap: 6px; height: 120px; margin: 12px 0 20px; border-bottom: 1px solid var(--a-line); }
 .bar-col { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; min-width: 0; }
 .bar-col > span { font-size: 11px; color: var(--a-muted); margin-bottom: -18px; white-space: nowrap; }
 .bar { width: 100%; max-width: 36px; background: var(--a-blue); border-radius: 4px 4px 0 0; min-height: 1px; }
-.bar-stack { width: 100%; max-width: 36px; display: flex; flex-direction: column-reverse; border-radius: 4px 4px 0 0; overflow: hidden; }
 .bars + * { margin-top: 24px; }
-.bars { margin-bottom: 20px; }
 
-.stack { display: flex; height: 14px; border-radius: 999px; overflow: hidden; background: var(--a-bg); }
-.legend { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 0; margin: 10px 0 0; font-size: 12.5px; }
-.legend.column { flex-direction: column; margin: 0; }
-.legend li { display: flex; align-items: center; gap: 6px; }
-.legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
-
-.donut-wrap { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
-.donut { width: 140px; height: 140px; }
-.donut-big { font: 800 20px var(--font); fill: var(--a-text); }
-.donut-small { font: 500 10px var(--font); fill: var(--a-muted); }
-.ticker-lists { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.chip { display: inline-block; background: var(--a-bg); border-radius: 999px; padding: 2px 9px; margin: 0 4px 4px 0; font-size: 12px; }
-.chip.bad { background: #fde3e8; }
+/* Scoped to the dashboard, and without the chat's chip border (index.css), which also loads here. */
+.admin .chip { display: inline-block; background: var(--a-bg); border: 0; border-radius: 999px; padding: 2px 9px; margin: 0 4px 4px 0; font-size: 12px; }
+.admin .chip.bad { background: #fde3e8; }
 
 .tools .lat { position: relative; height: 8px; background: var(--a-bg); border-radius: 999px; width: 100%; min-width: 80px; }
 .lat-p95 { position: absolute; inset: 0 auto 0 0; background: #c9d7f6; border-radius: 999px; }
@@ -121,7 +108,6 @@
 .admin th { text-align: left; font-size: 11.5px; color: var(--a-muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--a-line); }
 .admin td { padding: 8px; border-bottom: 1px solid var(--a-line); vertical-align: top; }
 .admin td.he { font-size: 13.5px; }
-.admin td.excerpt { max-width: 420px; color: var(--a-muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* Horizontal bar charts */
 .hbars { display: grid; gap: 10px; }
@@ -130,13 +116,6 @@
 .hbar-track { height: 14px; background: var(--a-bg); border-radius: 999px; overflow: hidden; }
 .hbar-fill { height: 100%; border-radius: 999px; min-width: 3px; }
 .hbar-value { font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-
-/* Header icon doubles as a refresh button; it spins once per click */
-.avatar-btn { border: 0; padding: 0; background: none; border-radius: 13px; cursor: pointer; line-height: 0; }
-.avatar-btn:disabled { opacity: 1; cursor: default; }
-.avatar-btn img.spin { animation: spin-once 1800ms cubic-bezier(.4, 0, .2, 1); }
-@keyframes spin-once { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .avatar-btn img.spin { animation-duration: 1ms; } }
 
 /* Tabs */
 .admin-tabs { display: flex; gap: 4px; padding: 0 24px; max-width: 1280px; margin: 0 auto; padding-top: 12px; border-bottom: 1px solid var(--a-line); }
@@ -148,6 +127,7 @@
 .cal-card.done { border-color: var(--a-green); }
 .cal-head { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }
 .cal-q { text-align: right; font-weight: 600; font-size: 15px; margin: 10px 0 6px; }
+.cal-context { text-align: right; margin: 6px 0 0; unicode-bidi: plaintext; }
 .cal-a { text-align: right; white-space: pre-wrap; background: var(--a-bg); border-radius: 10px; padding: 10px 12px; font-size: 14px; line-height: 1.6; max-height: 240px; overflow: auto; unicode-bidi: plaintext; }
 .cal-explain { background: var(--a-bg); border-radius: 12px; padding: 10px 14px; margin: 10px 0 14px; line-height: 1.5; }
 .cal-explain p { margin: 4px 0; }
@@ -196,7 +176,7 @@
 .finding-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; }
 .finding-actions label { display: flex; gap: 6px; align-items: center; }
 .finding-actions input { flex: 1; min-width: 220px; font: inherit; border: 1px solid var(--a-line); border-radius: 8px; padding: 6px 10px; }
-.chip.ok { background: #dcf2e8; }
+.admin .chip.ok { background: #dcf2e8; }
 .add-case { display: grid; gap: 6px; margin-top: 10px; padding: 12px; background: var(--a-bg); border-radius: 10px; }
 .add-case input, .add-case textarea { font: inherit; border: 1px solid var(--a-line); border-radius: 8px; padding: 6px 10px; }
 .admin button.primary { background: var(--a-yellow); border-color: var(--a-yellow); font-weight: 600; }

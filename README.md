@@ -38,7 +38,7 @@ cd ..
 ./start.sh
 ```
 
-Open **http://localhost:5173**. For the phone view use Chrome's device toolbar (`⌘⌥I`, then `⌘⇧M`), or install the app from Chrome's address bar ("Install Blinky").
+Open **http://localhost:5173**. For the phone view use Chrome's device toolbar (`⌘⌥I`, then `⌘⇧M`), or install the app from Chrome's address bar ("Install Blinky"). The web app listens on this machine only; to try it on a real phone on the same Wi-Fi, start it with `BLINKY_LAN=1 ./start.sh`.
 
 | URL | What it shows |
 |---|---|
@@ -116,17 +116,26 @@ Every step is logged to SQLite and shown on the `/admin` dashboard. The LLM judg
 ## Tests and evaluation
 
 ```bash
-cd backend && .venv/bin/python -m pytest              # 67 unit tests, no network
-cd frontend && npm run test:e2e                       # 19 UI tests, mocked API, phone emulation
+cd backend && .venv/bin/python -m pytest              # 152 unit tests, no network
+cd frontend && npm run test:e2e                       # 34 UI tests, mocked API (chat on a Pixel 7, dashboard on desktop)
 cd frontend && npm run test:e2e:live                  # the 3 example questions + dashboard, real model
-cd backend && .venv/bin/python -m eval.run_eval       # evaluation set: 19 cases × 2 runs
+cd backend && .venv/bin/python -m eval.run_eval       # evaluation set: 24 cases × 2 runs
 ```
 
-- **Unit tests** cover the market tool and its fallbacks, time-zone conversion (including the weeks when only one country is on daylight-saving time), the guards, and the evaluation's own checks.
-- **UI tests** (Playwright on local Chrome, Pixel 7 emulation) cover layout, streaming, charts, right-to-left numbers and times, feedback, level buttons, developer mode, persistence, errors and the dashboard. They save screenshots to `frontend/e2e/screenshots/`.
-- **The evaluation set** runs 19 tricky cases through the real agent. Each answer is graded twice: by code checks (tool used, currency, date, link, Hebrew, no advice, time format) and by a `gpt-5.4` judge with a pass/fail rubric (accuracy against the reference, hidden advice, level, relevance, natural gender-neutral Hebrew). It writes a report and a calibration sheet for human grading to `backend/eval/results/`.
+- **Unit tests** cover the agent loop with a scripted model (guard regeneration, tool errors, disconnects), the market tool and its fallbacks, time-zone conversion (including the weeks when only one country is on daylight-saving time), the guards, the dashboard numbers, and the evaluation's own checks. Each test gets its own empty database.
+- **UI tests** (Playwright on local Chrome; the chat on Pixel 7 emulation, the dashboard on desktop) cover layout, streaming, charts, right-to-left numbers and times, feedback, level buttons, developer mode, persistence, errors, stalled connections and the dashboard. They save screenshots to `frontend/e2e/screenshots/`. `npm run build` also type-checks them.
+- **The evaluation set** runs 24 tricky cases through the real agent. Each answer is graded twice: by code checks (tool used, currency, date, link, Hebrew, no advice, time format) and by a `gpt-5.4` judge with a pass/fail rubric (accuracy against the reference, hidden advice, level, relevance, natural gender-neutral Hebrew). It writes a report to `backend/eval/results/`, and saves what finished if a run is stopped.
 
-Across prompt versions v4 → v6, runs passing every code check went from 26/34 to 33/34, and runs passing every judge criterion from 25/34 to 30/34.
+On the first 17 cases (2 runs each), prompt versions v4 → v6 raised runs passing every code check from 26/34 to 33/34, and runs passing every judge criterion from 25/34 to 30/34. On the full set of 24 cases with the current prompt (v12), 46/48 runs pass every code check and 38/48 every judge criterion; the judge failures are mostly level and relevance nuances, and all 48 runs pass the code check for advice.
+
+### Maintenance scripts
+
+| Command | When |
+|---|---|
+| `cd backend && .venv/bin/python scripts/record_snapshot.py` | Before a demo, after the US close: refreshes the recorded market data used when Yahoo is unavailable |
+| `cd backend && .venv/bin/python -m eval.make_calibration_set` | After a full evaluation run: rebuilds the answers shown on the dashboard's Calibrate LLM Judge tab |
+| `cd backend && .venv/bin/python -m eval.rejudge_calibration` | After changing the judge rubric: re-grades the answers you disagreed on (about one judge call each) |
+| `cd frontend && uv run --no-project --with pillow python scripts/make_icon.py` | To regenerate the app icons (`--preview` also saves a strip of all sizes) |
 
 ## Monitoring
 

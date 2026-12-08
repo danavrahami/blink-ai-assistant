@@ -12,7 +12,6 @@ def temp_store(tmp_path, monkeypatch):
     monkeypatch.setattr(monitoring, "DB_PATH", tmp_path / "test.db")
     monkeypatch.setattr(review, "ADDED_CASES", tmp_path / "added_cases.json")
     monitoring.init_db()
-    review.init_db()
 
 
 def log(answer_id, **fields):

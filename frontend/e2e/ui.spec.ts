@@ -1,17 +1,9 @@
 import { expect, test } from '@playwright/test'
-import { HELP_ANSWER, HOURS_ANSWER, MARKET_ANSWER, SHOTS, SNAPSHOT_ANSWER, mockApi, waitForAnswer } from './fixtures'
+import type { ServerEvent } from '../src/types'
+import { HELP_ANSWER, HOURS_ANSWER, MARKET_ANSWER, SHOTS, SNAPSHOT_ANSWER, meta, mockApi, series, sse, waitForAnswer } from './fixtures'
 
 // UI behaviour against a mocked API: no OpenAI calls, no network, deterministic.
-
-test.beforeEach(async ({ page }) => {
-  // Start every test with an empty conversation.
-  await page.addInitScript(() => {
-    if (!sessionStorage.getItem('e2e-started')) {
-      localStorage.clear()
-      sessionStorage.setItem('e2e-started', '1')
-    }
-  })
-})
+// Each test gets a fresh browser context, so storage starts empty.
 
 test('welcome screen is Hebrew, right-to-left, with the three example questions', async ({ page }) => {
   await mockApi(page, [HELP_ANSWER])
@@ -83,6 +75,9 @@ test('numbers keep their sign and range order inside Hebrew text', async ({ page
   await expect(isolated.filter({ hasText: /^-86\.61$/ })).toHaveCount(1)
   await expect(isolated.filter({ hasText: /^-15\.89%$/ })).toHaveCount(1)
   await expect(isolated.filter({ hasText: /^446\.13–548\.28$/ })).toHaveCount(1)
+  // A Hebrew prefix hyphen ("ב-7") is not a minus sign.
+  await expect(isolated.filter({ hasText: /^7$/ })).toHaveCount(1)
+  await expect(isolated.filter({ hasText: /^-7$/ })).toHaveCount(0)
   // URLs are not touched.
   await expect(page.locator('.md a')).toHaveAttribute('href', 'https://finance.yahoo.com/quote/MSFT/')
 })
@@ -133,6 +128,7 @@ test('"simpler" and "more detail" re-ask at a different level', async ({ page })
 
   await page.getByRole('button', { name: 'הסבר פשוט יותר' }).click()
   await expect(page.locator('.bubble.assistant')).toHaveCount(3)
+  await waitForAnswer(page)
   expect(api.chat[2]).toMatchObject({ level: 'beginner' })
 })
 
@@ -194,11 +190,37 @@ test('typing a question and pressing Enter sends it; Shift+Enter adds a line', a
 })
 
 test('a server error shows a clear message instead of an answer', async ({ page }) => {
-  await page.route('**/api/config', (route) => route.fulfill({ json: { assistant_name: 'Blinky' } }))
+  await mockApi(page, [HELP_ANSWER]) // then override /api/chat below; the latest route wins
   await page.route('**/api/chat', (route) => route.abort('connectionrefused'))
   await page.goto('/')
   await page.locator('.suggestion').first().click()
   await expect(page.locator('.error')).toContainText('אין חיבור לשרת')
+})
+
+test('new chat cancels an answer that stalled, without an error', async ({ page }) => {
+  await mockApi(page, [HELP_ANSWER]) // then override /api/chat below; the latest route wins
+  await page.route('**/api/chat', () => {}) // the server never answers
+  await page.goto('/')
+  await page.locator('.suggestion').first().click()
+  await expect(page.locator('.bubble.assistant')).toHaveCount(1)
+  await page.getByRole('button', { name: 'שיחה חדשה', exact: true }).click()
+  await expect(page.locator('.bubble')).toHaveCount(0)
+  await expect(page.locator('.error')).toHaveCount(0)
+  await page.locator('textarea').fill('מה זה ETF?')
+  await expect(page.getByRole('button', { name: 'שליחה' })).toBeEnabled()
+})
+
+test('a stream with no events for 60 seconds ends with a connection error', async ({ page }) => {
+  await page.clock.install()
+  await mockApi(page, [HELP_ANSWER]) // then override /api/chat below; the latest route wins
+  await page.route('**/api/chat', () => {}) // the server never answers
+  await page.goto('/')
+  await page.locator('.suggestion').first().click()
+  await expect(page.locator('.bubble.assistant')).toHaveCount(1)
+  await page.clock.runFor(61_000)
+  await expect(page.locator('.error')).toContainText('אין חיבור לשרת')
+  await page.locator('textarea').fill('מה זה ETF?')
+  await expect(page.getByRole('button', { name: 'שליחה' })).toBeEnabled()
 })
 
 test('the header icon refreshes the chat and spins once', async ({ page }) => {
@@ -233,3 +255,189 @@ test('question bubbles cycle through the card colors and keep them after reload'
   expect(after).toEqual(tones)
   await page.screenshot({ path: `${SHOTS}/07-colored-questions.png` })
 })
+
+test('a long saved conversation sends only its last 20 messages', async ({ page }) => {
+  const api = await mockApi(page, [HELP_ANSWER])
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('seeded')) return
+    sessionStorage.setItem('seeded', '1')
+    const messages = Array.from({ length: 60 }, (_, i) => ({
+      id: `m${i}`, role: i % 2 ? 'assistant' : 'user', content: `הודעה ${i}`, tone: 'pink',
+    }))
+    localStorage.setItem('blinky.v1', JSON.stringify({ messages, level: 'beginner', deviceId: 'test', dev: false }))
+  })
+  await page.goto('/')
+  await page.locator('textarea').fill('שאלה חדשה')
+  await page.getByRole('button', { name: 'שליחה' }).click()
+  await waitForAnswer(page)
+  const sent = api.chat[0].messages as { content: string }[]
+  expect(sent).toHaveLength(20)
+  expect(sent.at(-1)!.content).toBe('שאלה חדשה')
+  // The browser keeps only the last 40 messages, ending with the new question and its answer.
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('blinky.v1')!).messages as { content: string }[])
+  expect(saved).toHaveLength(40)
+  expect(saved.at(-2)!.content).toBe('שאלה חדשה')
+})
+
+test('when browser storage is full, the newest messages are still saved', async ({ page }) => {
+  await mockApi(page, [HELP_ANSWER])
+  await page.addInitScript(() => {
+    const setItem = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (value.length > 4000) throw new DOMException('quota exceeded', 'QuotaExceededError') // a tiny quota
+      setItem.call(this, key, value)
+    }
+    if (sessionStorage.getItem('seeded')) return
+    sessionStorage.setItem('seeded', '1')
+    const messages = Array.from({ length: 60 }, (_, i) => ({
+      id: `m${i}`, role: i % 2 ? 'assistant' : 'user', content: `הודעה ${i} ${'מילים '.repeat(20)}`, tone: 'pink',
+    }))
+    setItem.call(localStorage, 'blinky.v1', JSON.stringify({ messages, level: 'beginner', deviceId: 'test', dev: false }))
+  })
+  await page.goto('/')
+  await page.locator('textarea').fill('שאלה חדשה')
+  await page.getByRole('button', { name: 'שליחה' }).click()
+  await waitForAnswer(page)
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('blinky.v1')!).messages as { content: string }[])
+  expect(saved).toHaveLength(10)
+  expect(saved.at(-2)!.content).toBe('שאלה חדשה')
+})
+
+test('a server error status shows a server message, not "no connection"', async ({ page }) => {
+  await mockApi(page, [HELP_ANSWER]) // then override /api/chat below; the latest route wins
+  await page.route('**/api/chat', (route) => route.fulfill({ status: 422, json: { detail: 'too many messages' } }))
+  await page.goto('/')
+  await page.locator('.suggestion').first().click()
+  await expect(page.locator('.error')).toContainText('השרת לא הצליח לענות')
+})
+
+test('Hebrew prefix hyphens and a comma after a number stay outside the number', async ({ page }) => {
+  await mockApi(page, [[
+    { type: 'text', delta: 'עלייה של כ-3% ב-24 בדצמבר 2026, המסחר נסגר מוקדם.' }, meta('general'), { type: 'done' },
+  ]])
+  await page.goto('/')
+  await page.locator('.suggestion').first().click()
+  await waitForAnswer(page)
+  await expect(page.locator('.md bdi')).toHaveText(['3%', '24', '2026'])
+})
+
+test('server events split across network reads are put back together', async ({ page }) => {
+  // Real streamChat against a body delivered in 5-byte pieces: events and Hebrew characters are cut mid-way.
+  await mockApi(page, [HELP_ANSWER]) // /api/chat itself is answered by the fetch stub below
+  await page.addInitScript((body) => {
+    const realFetch = window.fetch
+    window.fetch = async (input, init) => {
+      if (!String(input).includes('/api/chat')) return realFetch(input, init)
+      const bytes = new TextEncoder().encode(body)
+      let at = 0
+      const stream = new ReadableStream({
+        pull(controller) {
+          if (at >= bytes.length) return controller.close()
+          controller.enqueue(bytes.slice(at, at + 5))
+          at += 5
+        },
+      })
+      return new Response(stream, { status: 200, headers: { 'content-type': 'text/event-stream' } })
+    }
+  }, sse(HELP_ANSWER))
+  await page.goto('/')
+  await page.locator('.suggestion').first().click()
+  await waitForAnswer(page)
+  await expect(page.locator('.bubble.assistant .md')).toContainText('פקודת Market מתבצעת במחיר הזמין בשוק')
+  await expect(page.locator('.source-chip')).toHaveText(['heyblink.com'])
+})
+
+test('feedback that fails to save shows an error and can be sent again', async ({ page }) => {
+  await mockApi(page, [HELP_ANSWER])
+  let attempts = 0
+  await page.route('**/api/feedback', (route) =>
+    ++attempts === 1 ? route.fulfill({ status: 404, json: { detail: 'Answer not found.' } }) : route.fulfill({ json: { ok: true } }))
+  await page.goto('/')
+  await page.locator('.suggestion').first().click()
+  await waitForAnswer(page)
+  await page.getByRole('button', { name: 'תשובה טובה' }).click()
+  await expect(page.getByRole('alert')).toContainText('לא הצלחנו לשמור את המשוב')
+  await expect(page.locator('.feedback-done')).toHaveCount(0)
+  await page.getByRole('button', { name: 'תשובה טובה' }).click()
+  await expect(page.locator('.feedback-done')).toHaveText('תודה על המשוב!')
+})
+
+test('a source URL with a malformed escape is shown as is instead of crashing the app', async ({ page }) => {
+  await mockApi(page, [[
+    { type: 'text', delta: 'מבצעים בחנויות.' },
+    { type: 'sources', items: [{ url: 'https://example.com/deals/50%-off', title: null },
+      { url: 'https://example.com/deals/%zz', title: null }] },
+    meta('web_search'), { type: 'done' },
+  ]])
+  await page.goto('/')
+  await page.locator('.suggestion').first().click()
+  await waitForAnswer(page)
+  await expect(page.locator('.source-chip')).toHaveText(['example.com · 50%-off', 'example.com · %zz'])
+})
+
+test('two charts of the same ticker get their own gradient', async ({ page }) => {
+  const answer = (closes: number[]): ServerEvent[] => [
+    { type: 'market', data: series('AAPL', 'Apple Inc.', closes) }, { type: 'text', delta: 'Apple Inc. (AAPL).' },
+    meta('market_data'), { type: 'done' },
+  ]
+  await mockApi(page, [answer([100, 110]), answer([110, 100])])
+  await page.goto('/')
+  await page.locator('.suggestion').first().click()
+  await waitForAnswer(page)
+  await page.locator('textarea').fill('ושוב AAPL?')
+  await page.getByRole('button', { name: 'שליחה' }).click()
+  await expect(page.locator('.bubble.assistant')).toHaveCount(2)
+  await waitForAnswer(page)
+  const ids = await page.locator('linearGradient').evaluateAll((els) => els.map((e) => e.id))
+  expect(ids).toHaveLength(2)
+  expect(new Set(ids).size).toBe(2)
+})
+
+test('a streaming answer stops pulling the view down once the reader scrolls up', async ({ page }) => {
+  await mockApi(page, [HELP_ANSWER]) // /api/chat itself is answered by the fetch stub below
+  const paragraphs = Array.from({ length: 12 }, (_, i) => `פסקה ${i + 1}: ${'הסבר ארוך על קרנות סל ופיזור. '.repeat(6)}\n\n`)
+  await page.addInitScript((deltas) => {
+    const realFetch = window.fetch
+    window.fetch = async (input, init) => {
+      if (!String(input).includes('/api/chat')) return realFetch(input, init)
+      const encoder = new TextEncoder()
+      let i = 0
+      const stream = new ReadableStream({
+        async pull(controller) {
+          await new Promise((resolve) => setTimeout(resolve, 250)) // one paragraph every 250 ms
+          if (i < deltas.length) controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'text', delta: deltas[i++] })}\n\n`))
+          else controller.close()
+        },
+      })
+      return new Response(stream, { status: 200, headers: { 'content-type': 'text/event-stream' } })
+    }
+  }, paragraphs)
+  await page.goto('/')
+  await page.locator('.suggestion').first().click()
+  const list = page.locator('.messages')
+  const shown = () => page.locator('.bubble.assistant .md p').count()
+  await expect.poll(shown).toBeGreaterThanOrEqual(4) // the answer has grown past the screen
+  const atBottom = () => list.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight < 80)
+  expect(await atBottom()).toBe(true) // followed so far
+
+  await list.evaluate((el) => el.scrollTo({ top: 0 })) // the reader scrolls up to reread
+  const before = await shown()
+  await expect.poll(shown).toBeGreaterThanOrEqual(before + 3)
+  expect(await list.evaluate((el) => el.scrollTop)).toBe(0) // not pulled down while more text arrived
+})
+
+test('the comparison chart places each series by date, so a missing day does not stretch a line', async ({ page }) => {
+  const msft = { ...series('MSFT', 'Microsoft Corporation', [500, 490, 480]), points: [['2026-11-10', 500], ['2026-11-11', 490], ['2026-11-12', 480]] as [string, number][] }
+  await mockApi(page, [[
+    { type: 'market', data: series('AAPL', 'Apple Inc.', [100, 101, 102, 103]) }, // 10–13 Nov
+    { type: 'market', data: msft }, // 10–12 Nov: no data for the 13th
+    { type: 'text', delta: 'השוואה.' }, meta('market_data'), { type: 'done' },
+  ]])
+  await page.goto('/')
+  await page.locator('.suggestion').first().click()
+  await waitForAnswer(page)
+  const lastX = (d: string) => Number(d.trim().split(/[ML]/).at(-1)!.split(',')[0])
+  const [aapl, msftPath] = await page.locator('.chart').first().locator('path').evaluateAll((els) => els.map((e) => e.getAttribute('d')!))
+  expect(lastX(msftPath)).toBeLessThan(lastX(aapl)) // MSFT ends on the 12th, one step before AAPL
+})
+

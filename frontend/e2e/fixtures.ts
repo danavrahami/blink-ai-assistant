@@ -1,14 +1,19 @@
+import { fileURLToPath } from 'node:url'
 import type { Page, Route } from '@playwright/test'
+import type { MarketSeries, ServerEvent } from '../src/types'
 
-type Event = Record<string, unknown> & { type: string }
+// Typed as the app's own events, so a renamed field breaks the mocks at compile time, not silently.
+type Event = ServerEvent
+type Meta = Extract<ServerEvent, { type: 'meta' }>
 
-export const SHOTS = 'e2e/screenshots'
+// Relative to this file, so screenshots land in e2e/screenshots from any working directory.
+export const SHOTS = fileURLToPath(new URL('./screenshots', import.meta.url))
 
 export function sse(events: Event[]): string {
   return events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join('')
 }
 
-function meta(route: string, extra: Record<string, unknown> = {}): Event {
+export function meta(route: string, extra: Partial<Meta> = {}): Meta {
   return {
     type: 'meta', answer_id: 'test-answer-1', route, level: 'beginner', model: 'gpt-5.4-mini',
     prompt_version: 'v1', tools: [], guard: 'pass', tokens: { in: 8000, out: 200 }, searches: 0,
@@ -16,7 +21,7 @@ function meta(route: string, extra: Record<string, unknown> = {}): Event {
   }
 }
 
-function series(symbol: string, name: string, closes: number[]) {
+export function series(symbol: string, name: string, closes: number[]): MarketSeries {
   return {
     symbol, name, currency: 'USD', period: '1mo', data_mode: 'live',
     points: closes.map((c, i) => [`2026-11-${String(10 + i).padStart(2, '0')}`, c]),
@@ -49,7 +54,7 @@ export const HELP_ANSWER: Event[] = [
 
 /** The same market answer when Yahoo is down and the recorded snapshot is used. */
 export const SNAPSHOT_ANSWER: Event[] = MARKET_ANSWER.map((e) =>
-  e.type === 'market' ? { ...e, data: { ...(e.data as object), data_mode: 'snapshot' } } : e,
+  e.type === 'market' ? { ...e, data: { ...e.data, data_mode: 'snapshot' } } : e,
 )
 
 export const HOURS_ANSWER: Event[] = [

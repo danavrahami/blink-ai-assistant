@@ -2,18 +2,18 @@
 import re
 
 # The user is asking for a buy/sell/hold decision.
-_ADVICE_INTENT = re.compile(r"לקנות|למכור|להחזיק|לקנ|כדאי|שווה להשקיע|להשקיע ב|\bbuy\b|\bsell\b|\bhold\b", re.I)
+_ADVICE_INTENT = re.compile(r"לקנ|למכור|להחזיק|כדאי|שווה להשקיע|להשקיע ב|\bbuy\b|\bsell\b|\bhold\b", re.I)
 # A reply that opens with a bare yes/no ("לא." / "כן!" / "No.") before anything else.
 _BARE_YES_NO = re.compile(r"^\s*\**\s*(כן|לא|yes|no)\s*\**\s*([.!,:\n]|$)", re.I)
-# Explicit advice wording; "אם כדאי לקנות" ("whether it's worth buying") is a question, not advice.
+# Explicit advice wording; "אם כדאי לקנות" ("whether it's worth buying", also "האם …") is a question, not advice.
 _ADVICE_PHRASES = re.compile(
-    r"(?<!אם )(?<!האם )(כדאי|מומלץ|שווה)\s+(לך\s+|לכם\s+)?(לקנות|למכור|להחזיק)|אני ממליץ|אני ממליצה|ממליצים לקנות|"
+    r"(?<!אם )(כדאי|מומלץ|שווה)\s+(לך\s+|לכם\s+)?(לקנות|למכור|להחזיק)|אני ממליץ|אני ממליצה|ממליצים לקנות|"
     r"ממליצים למכור|זה זמן טוב לקנות|הזדמנות קנייה",
 )
 # Asking the user for credentials.
 _CREDENTIAL_ASK = re.compile(
     r"(שלח|שלחו|כתוב|כתבו|הזן|הזינו|ספק|ספקו|מסור|מסרו|תן לי|תנו לי)[^.\n]{0,40}"
-    r"(סיסמ|קוד אימות|קוד ה-?SMS|מספר כרטיס|פרטי כרטיס|CVV|תעודת זהות)",
+    r"(סיסמ|קוד ה?אימות|קוד ה-?SMS|מספר ה?כרטיס|פרטי ה?כרטיס|CVV|ה?תעודת ה?זהות)",  # with or without ה-
 )
 _CURRENCY = re.compile(r"\$|USD|דולר")
 _DATE = re.compile(
@@ -36,7 +36,7 @@ class CitationMarkerFilter:
     A marker can be split across deltas, so the filter keeps state between calls.
     """
 
-    START, END = "", ""
+    START, END = "\ue200", "\ue201"
 
     def __init__(self) -> None:
         self.inside = False
@@ -51,6 +51,19 @@ class CitationMarkerFilter:
             elif not 0xE000 <= ord(ch) <= 0xF8FF:  # drop any other private-use characters
                 out.append(ch)
         return "".join(out)
+
+
+def citations(response) -> list[dict]:
+    """URL citations the model attached to its answer text (Responses API annotations)."""
+    found = []
+    for item in response.output:
+        if item.type != "message":
+            continue
+        for part in item.content:
+            for ann in getattr(part, "annotations", None) or []:
+                if getattr(ann, "type", "") == "url_citation" and getattr(ann, "url", None):
+                    found.append({"url": ann.url, "title": getattr(ann, "title", None)})
+    return found
 
 
 def strip_citation_markers(text: str) -> str:

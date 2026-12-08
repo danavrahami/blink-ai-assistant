@@ -7,11 +7,9 @@ import hashlib
 import json
 from datetime import datetime, timedelta, timezone
 
-from admin import INTERNAL_DEVICES
-from config import BASE_DIR
-from monitoring import _connect, _lock, now_iso
+from config import ADDED_CASES
+from monitoring import connect, internal_filter, lock, now_iso
 
-ADDED_CASES = BASE_DIR / "eval" / "added_cases.json"
 STATUSES = {
     "open": "Open",
     "fixed": "Fixed",
@@ -19,22 +17,6 @@ STATUSES = {
     "wont_fix": "Not a bug",  # key kept so decisions already saved keep their status
     "test": "Test traffic",
 }
-
-_SCHEMA = """
-CREATE TABLE IF NOT EXISTS triage (
-    finding_id TEXT PRIMARY KEY,
-    kind TEXT NOT NULL,
-    status TEXT NOT NULL,
-    note TEXT,
-    updated_at TEXT NOT NULL
-);
-"""
-
-
-def init_db() -> None:
-    with _lock, _connect() as conn:
-        conn.executescript(_SCHEMA)
-
 
 def _gap_id(question: str) -> str:
     return "gap:" + hashlib.sha1(question.strip().encode("utf-8")).hexdigest()[:12]
@@ -66,7 +48,7 @@ def add_eval_case(finding_id: str, question: str, expected: str, category: str) 
 def save_triage(finding_id: str, kind: str, status: str, note: str | None) -> None:
     if status not in STATUSES:
         raise ValueError(f"Unknown status {status}")
-    with _lock, _connect() as conn:
+    with lock, connect() as conn:
         conn.execute(
             "INSERT INTO triage (finding_id, kind, status, note, updated_at) VALUES (?, ?, ?, ?, ?) "
             "ON CONFLICT(finding_id) DO UPDATE SET status = excluded.status, note = excluded.note, "
@@ -77,11 +59,10 @@ def save_triage(finding_id: str, kind: str, status: str, note: str | None) -> No
 
 def findings(days: int = 30, include_internal: bool = False) -> dict:
     since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
-    internal = "" if include_internal else \
-        f"AND (a.device_id IS NULL OR a.device_id NOT IN ({','.join('?' * len(INTERNAL_DEVICES))}))"
-    params = [since] + ([] if include_internal else list(INTERNAL_DEVICES))
+    internal, internal_params = internal_filter(include_internal, "a.device_id")
+    params = [since] + internal_params
 
-    with _lock, _connect() as conn:
+    with lock, connect() as conn:
         answers = [dict(r) for r in conn.execute(
             f"SELECT a.* FROM answers a WHERE a.ts >= ? {internal} ORDER BY a.ts DESC", params)]
         tool_errors = [dict(r) for r in conn.execute(
@@ -128,6 +109,3 @@ def findings(days: int = 30, include_internal: bool = False) -> dict:
 
 def open_count(days: int = 30, include_internal: bool = False) -> int:
     return findings(days, include_internal)["counts"]["open"]
-
-
-init_db()

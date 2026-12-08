@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { adminFetch, pct, plain } from './shared'
 
 // Shapes returned by GET /api/admin/quality (backend/admin.py: quality()).
 type Choice = 'agree' | 'disagree'
@@ -6,6 +7,7 @@ type Status = 'open' | 'resolved' | 'still_differs'
 interface Verdict { pass: boolean; reason: string }
 interface Item {
   key: string; case: string; category: string; run: number; question: string; expected: string; answer: string
+  context?: { role: string; content: string }[] // earlier turns of a multi-turn case
   judge: Record<string, Verdict>
   status?: Record<string, Status> // per disagreement: fixed in the current judge?
 }
@@ -20,10 +22,11 @@ interface Quality {
     reviewed: number; items: number; verdicts: number; agree: number; rate: number | null; fail_rate: number | null
     disagreements: number; resolved: number; still_differs: number; open: number
   } | null
-  judge?: { version: string; changes: { version: string; change: string }[] }
+  judge?: { version: string; changes: { version: string; change: string }[]; labels?: Record<string, string> }
   added_cases?: { id: string; category: string; messages: { content: string }[]; expected: string; source: string; added_at: string }[]
 }
 
+// Fallback names; the backend sends the labels with the criteria (eval/judge.py LABELS).
 const LABELS: Record<string, string> = {
   accurate: 'Accurate', no_hidden_advice: 'No hidden advice', right_level: 'Right level',
   answers_question: 'Answers the question', natural_hebrew: 'Natural Hebrew',
@@ -33,19 +36,17 @@ const STATUS_LABEL: Record<Status, string> = {
   resolved: 'Resolved: the current judge now agrees with you',
   still_differs: 'Still differs: the current judge gives the same verdict',
 }
-const pct = (v: number | null | undefined) => (v == null ? '—' : `${Math.round(v * 100)}%`)
-// Answers are shown as plain text: drop link targets and Markdown emphasis.
-const plain = (md: string) => md.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|__/g, '')
 
 export default function QualityTab({ code }: { code: string }) {
   const [data, setData] = useState<Quality | null>(null)
-  const [error, setError] = useState('')
+  const [error, setError] = useState('') // loading failed: whole tab
+  const [saveError, setSaveError] = useState<{ key: string; message: string } | null>(null) // one card
   const [saving, setSaving] = useState('')
 
   const load = useCallback(async () => {
+    setError('')
     try {
-      const res = await fetch('/api/admin/quality', { headers: { 'X-Admin-Code': code } })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const res = await adminFetch('/api/admin/quality', code)
       setData(await res.json())
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load quality data.')
@@ -58,18 +59,21 @@ export default function QualityTab({ code }: { code: string }) {
     if (!data) return
     const current = data.grades[item.key] ?? { verdicts: {}, comment: '', updated_at: '' }
     const next = { ...current, verdicts: { ...current.verdicts, ...verdicts }, comment: comment ?? current.comment }
-    setData({ ...data, grades: { ...data.grades, [item.key]: next } })
+    // Update from the latest state, so two quick saves don't undo each other.
+    setData((prev) => prev && { ...prev, grades: { ...prev.grades, [item.key]: next } })
     setSaving(item.key)
+    setSaveError(null)
     try {
-      const res = await fetch('/api/admin/calibration', {
+      await adminFetch('/api/admin/calibration', code, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Admin-Code': code },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ key: item.key, verdicts: next.verdicts, comment: next.comment || null }),
       })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
       await load() // refresh agreement rates
     } catch {
-      setError('Could not save that grade. Try again.')
+      // Show the failure on this card and put the previous grade back; the rest of the tab stays usable.
+      setData((prev) => prev && { ...prev, grades: { ...prev.grades, [item.key]: current } })
+      setSaveError({ key: item.key, message: 'Could not save that grade. Try again.' })
     } finally {
       setSaving('')
     }
@@ -81,6 +85,7 @@ export default function QualityTab({ code }: { code: string }) {
   const ev = data.evaluation
   const cal = data.calibration
   const ag = data.agreement
+  const label = (c: string) => data.judge?.labels?.[c] ?? LABELS[c] ?? c
 
   return (
     <main className="grid">
@@ -174,14 +179,18 @@ export default function QualityTab({ code }: { code: string }) {
                 <article key={item.key} className={`cal-card ${done ? 'done' : ''}`}>
                   <div className="cal-head">
                     <strong>{idx + 1}. {item.category}</strong>
-                    <span className="muted small"><code>{item.case}</code> · run {item.run}{saving === item.key ? ' · saving…' : done ? ' · reviewed' : ''}</span>
+                    <span className="muted small"><code>{item.case}</code> · run {item.run}{saving === item.key ? ' · saving…' : done ? ' · reviewed' : ''}
+                      {saveError?.key === item.key && <span className="error-text"> · {saveError.message}</span>}</span>
                   </div>
+                  {item.context?.map((m, i) => (
+                    <p key={i} className="cal-context muted small" dir="rtl">{m.role === 'user' ? 'User' : 'Blinky'}: {plain(m.content)}</p>
+                  ))}
                   <p className="cal-q" dir="rtl">{item.question}</p>
                   <div className="cal-a" dir="rtl">{plain(item.answer)}</div>
                   <p className="muted small">Expected: {item.expected}</p>
                   {cal.criteria.map((c) => (
                     <div key={c} className="cal-row">
-                      <span>{LABELS[c] ?? c}</span>
+                      <span>{label(c)}</span>
                       <span className={`verdict ${item.judge[c].pass ? 'pass' : 'fail'}`}>{item.judge[c].pass ? 'pass' : 'fail'}</span>
                       <span className="muted small">{item.judge[c].reason}
                         {item.status?.[c] && (
@@ -192,7 +201,7 @@ export default function QualityTab({ code }: { code: string }) {
                       <span className="cal-btns">
                         {(['agree', 'disagree'] as Choice[]).map((choice) => (
                           <button key={choice} type="button" className={choice} aria-pressed={g[c] === choice}
-                            aria-label={`${choice === 'agree' ? 'Agree' : 'Disagree'} with the judge on ${LABELS[c] ?? c}, answer ${idx + 1}`}
+                            aria-label={`${choice === 'agree' ? 'Agree' : 'Disagree'} with the judge on ${label(c)}, answer ${idx + 1}`}
                             onClick={() => void grade(item, { [c]: choice })}>
                             {choice === 'agree' ? 'Agree' : 'Disagree'}
                           </button>
@@ -202,7 +211,7 @@ export default function QualityTab({ code }: { code: string }) {
                   ))}
                   <div className="cal-foot">
                     <button type="button" onClick={() => void grade(item, Object.fromEntries(cal.criteria.map((c) => [c, 'agree'])) as Record<string, Choice>)}>
-                      Agree with all five
+                      Agree with all {cal.criteria.length}
                     </button>
                     <input id={`cal-comment-${idx}`} aria-label={`Comment on answer ${idx + 1}`} placeholder="Comment (optional)"
                       defaultValue={data.grades[item.key]?.comment ?? ''}

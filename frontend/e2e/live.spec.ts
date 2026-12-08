@@ -6,9 +6,13 @@ import { SHOTS, waitForAnswer } from './fixtures'
 
 test.describe.configure({ mode: 'serial' })
 
+// A fresh chat on the internal 'e2e' device, so the dashboard hides this traffic by default.
 test.beforeEach(async ({ page }) => {
   await page.goto('/?dev=1')
-  await page.evaluate(() => localStorage.clear())
+  await page.evaluate(() => {
+    localStorage.clear()
+    localStorage.setItem('blinky.v1', JSON.stringify({ messages: [], level: 'beginner', deviceId: 'e2e', dev: true }))
+  })
   await page.goto('/?dev=1')
 })
 

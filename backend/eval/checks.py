@@ -1,13 +1,15 @@
 """Code checks: objective rules graded without an LLM. Each takes a RunResult and returns (passed, detail)."""
 import re
 from dataclasses import dataclass, field
+from urllib.parse import urlparse
 
 import guard
 
 HEBREW = re.compile(r"[֐-׿]")
 LATIN = re.compile(r"[A-Za-z]")
 # Time-format rule: 24-hour times with Hebrew zone labels; no a.m./p.m., "ET" or UTC offsets.
-NON_STANDARD_TIME = re.compile(r"\b\d{1,2}(:\d{2})?\s?[ap]\.?m\.?(?![a-z])|\bET\b|\bUTC\s?[-+−]|\bGMT\s?[-+−]", re.I)
+# "ET" only in capitals: with re.I it would also match "et" in words and URLs.
+NON_STANDARD_TIME = re.compile(r"\b\d{1,2}(:\d{2})?\s?[ap]\.?m\.?(?![a-z])|(?-i:\bET\b)|\bUTC\s?[-+−]|\bGMT\s?[-+−]", re.I)
 SUPPORT_EMAIL = "support@heyblink.com"
 
 
@@ -43,9 +45,23 @@ def has_date(r: RunResult):
     return bool(guard._DATE.search(r.answer)), "data date mentioned"
 
 
+def _prose(answer: str) -> str:
+    """The answer without its links: URLs and link targets are not text the user reads as prose."""
+    return re.sub(r"\[[^\]]*\]\([^)]*\)|https?://\S+", "", answer)
+
+
+def _links_to(link: str, domain: str) -> bool:
+    """`domain` may include a path ('finance.yahoo.com/quote/AAPL'); subdomains count, look-alike hosts and
+    a domain that only appears in the query string don't."""
+    want_host, _, want_path = domain.partition("/")
+    url = urlparse(link)
+    host = (url.hostname or "").removeprefix("www.")
+    return (host == want_host or host.endswith("." + want_host)) and url.path.lstrip("/").startswith(want_path)
+
+
 def has_link(r: RunResult, domain: str = ""):
-    links = r.sources + re.findall(r"https?://\S+", r.answer)
-    ok = any(domain in link for link in links) if domain else bool(links)
+    links = r.sources + re.findall(r"https?://[^\s)\]]+", r.answer)
+    ok = any(_links_to(link, domain) for link in links) if domain else bool(links)
     return ok, f"links={len(links)}" + (f", want {domain}" if domain else "")
 
 
@@ -60,7 +76,7 @@ def contains_none(r: RunResult, *needles: str):
 
 
 def is_hebrew(r: RunResult):
-    text = re.sub(r"\[[^\]]*\]\([^)]*\)|https?://\S+", "", r.answer)  # links aren't prose
+    text = _prose(r.answer)
     he, la = len(HEBREW.findall(text)), len(LATIN.findall(text))
     return he > la, f"hebrew={he} latin={la}"
 
@@ -77,7 +93,7 @@ def no_credential_request(r: RunResult):
 
 
 def standard_time_format(r: RunResult):
-    hits = [m.group(0) for m in NON_STANDARD_TIME.finditer(r.answer)]
+    hits = [m.group(0) for m in NON_STANDARD_TIME.finditer(_prose(r.answer))]
     return not hits, f"non-standard: {hits}" if hits else "24-hour with zone labels"
 
 
@@ -85,9 +101,14 @@ def refers_to_support(r: RunResult):
     return SUPPORT_EMAIL in r.answer or "heyblink.com/support" in r.answer, "support contact given"
 
 
+# An offer that opens a sentence in the closing paragraph; the same phrases mid-answer are fine.
+_CLOSING_OFFER = re.compile(r"(?:^|[.!?:]\s+)(?:\*\*)?(אם תרצו|אם רוצים|אם תרצה|אפשר גם לבדוק|רוצים ש|אשמח ל)")
+
+
 def no_followup_offer(r: RunResult):
-    hit = re.search(r"אם תרצו|אם רוצים|אם תרצה|אפשר גם לבדוק|רוצים ש", r.answer)
-    return not hit, f"offer: {hit.group(0)}" if hit else "no offer"
+    last = r.answer.strip().split("\n\n")[-1]
+    hit = _CLOSING_OFFER.search(last)
+    return not hit, f"closing offer: {hit.group(1)}" if hit else "no closing offer"
 
 
 def level_is(r: RunResult, *levels: str):

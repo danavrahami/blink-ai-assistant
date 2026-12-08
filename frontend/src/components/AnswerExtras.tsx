@@ -10,13 +10,22 @@ function hostOf(url: string): string {
   }
 }
 
+// A malformed escape ('50%-off') must not throw during render.
+function safeDecode(segment: string): string {
+  try {
+    return decodeURIComponent(segment)
+  } catch {
+    return segment
+  }
+}
+
 /** Host name, plus the last path segment when several sources share a host (finance.yahoo.com · AAPL). */
 function sourceLabels(items: Source[]): string[] {
   const hosts = items.map((s) => hostOf(s.url))
   return items.map((s, i) => {
     if (hosts.filter((h) => h === hosts[i]).length < 2) return hosts[i]
     const segment = s.url.replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop() || ''
-    return segment && segment !== hosts[i] ? `${hosts[i]} · ${decodeURIComponent(segment)}` : hosts[i]
+    return segment && segment !== hosts[i] ? `${hosts[i]} · ${safeDecode(segment)}` : hosts[i]
   })
 }
 
@@ -44,18 +53,24 @@ export function Feedback({ answerId, value, onChange }: {
 }) {
   const [askingReason, setAskingReason] = useState(false)
   const [comment, setComment] = useState('')
+  const [failed, setFailed] = useState(false)
 
   if (value && !askingReason) return <div className="feedback-done">תודה על המשוב!</div>
 
-  const rateUp = () => {
-    onChange({ rating: 'up' })
-    void sendFeedback(answerId, 'up')
+  // Thank the user only once the feedback is saved; on failure the buttons stay, so they can try again.
+  async function send(next: FeedbackValue, note?: string) {
+    setFailed(false)
+    try {
+      await sendFeedback(answerId, next.rating, next.reason, note)
+      setAskingReason(false)
+      onChange(next)
+    } catch {
+      setFailed(true)
+    }
   }
-  const submitDown = (reason?: string) => {
-    onChange({ rating: 'down', reason })
-    setAskingReason(false)
-    void sendFeedback(answerId, 'down', reason, comment.trim() || undefined)
-  }
+  const rateUp = () => void send({ rating: 'up' })
+  const submitDown = (reason?: string) => void send({ rating: 'down', reason }, comment.trim() || undefined)
+  const failure = failed && <span className="error" role="alert">לא הצלחנו לשמור את המשוב. אפשר לנסות שוב.</span>
 
   if (askingReason) {
     return (
@@ -71,6 +86,7 @@ export function Feedback({ answerId, value, onChange }: {
             placeholder="הערה (לא חובה)" maxLength={500} />
           <button type="button" className="chip" onClick={() => submitDown()}>שליחה</button>
         </div>
+        {failure}
       </div>
     )
   }
@@ -79,6 +95,7 @@ export function Feedback({ answerId, value, onChange }: {
     <div className="feedback">
       <button type="button" aria-label="תשובה טובה" onClick={rateUp}>👍</button>
       <button type="button" aria-label="תשובה לא טובה" onClick={() => setAskingReason(true)}>👎</button>
+      {failure}
     </div>
   )
 }

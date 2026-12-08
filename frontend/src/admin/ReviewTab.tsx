@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { adminFetch, plain, time } from './shared'
 
 // Shapes returned by GET /api/admin/review (backend/review.py: findings()).
 type Kind = 'thumbs_down' | 'help_gap' | 'error' | 'tool_error'
@@ -27,8 +28,6 @@ const STATUS_HINT: Record<string, string> = {
   wont_fix: 'Checked: the answer was right, e.g. a 👎 for refusing to say “buy”.',
   test: 'From someone testing, not a real user.',
 }
-const time = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
-const plain = (md: string) => md.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|__/g, '')
 
 function FindingCard({ f, statuses, code, onChange }: {
   f: Finding; statuses: Record<string, string>; code: string; onChange: () => void
@@ -41,10 +40,7 @@ function FindingCard({ f, statuses, code, onChange }: {
 
   async function post(path: string, body: object) {
     setError('')
-    const res = await fetch(path, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Code': code }, body: JSON.stringify(body),
-    })
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    await adminFetch(path, code, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     onChange()
   }
 
@@ -102,9 +98,9 @@ export default function ReviewTab({ code, onCountsChange }: { code: string; onCo
   const [internal, setInternal] = useState(false)
 
   const load = useCallback(async () => {
+    setError('')
     try {
-      const res = await fetch(`/api/admin/review?days=30&include_internal=${internal}`, { headers: { 'X-Admin-Code': code } })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const res = await adminFetch(`/api/admin/review?days=30&include_internal=${internal}`, code)
       setData(await res.json())
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load the review queue.')
@@ -113,14 +109,15 @@ export default function ReviewTab({ code, onCountsChange }: { code: string; onCo
 
   useEffect(() => { void load() }, [load])
 
-  if (error) return <p className="error-text banner">{error}</p>
-  if (!data) return <p className="muted banner">Loading…</p>
+  // Before the first load the error replaces the tab; after that it sits above the list, so the filters stay usable.
+  if (!data) return error ? <p className="error-text banner">{error}</p> : <p className="muted banner">Loading…</p>
 
   const shown = data.items.filter((f) => filter === 'all' || f.status === filter)
   const refresh = () => { void load(); onCountsChange?.() }
 
   return (
     <main className="grid">
+      {error && <p className="error-text banner wide" role="alert">{error}</p>}
       <section className="panel wide">
         <header>
           <h2>Findings</h2>

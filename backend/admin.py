@@ -1,17 +1,25 @@
 """Admin dashboard metrics, computed from the per-answer and per-tool-call log in SQLite."""
 import json
 from collections import Counter, defaultdict
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
+import review
 from config import BASE_DIR, settings
-from eval.judge import JUDGE_VERSION, RUBRIC_CHANGES
-from monitoring import _connect, load_calibration
+from eval import runs
+from eval.cases import CASES
+from eval.judge import JUDGE_VERSION, LABELS, RUBRIC_CHANGES
+from eval.runs import judge_passed
+from monitoring import connect, internal_filter, load_calibration
 
 CALIBRATION_SET = BASE_DIR / "eval" / "calibration_set.json"
-RESULTS_DIR = BASE_DIR / "eval" / "results"
 
-# Traffic from the evaluation runner and test scripts, hidden unless asked for.
-INTERNAL_DEVICES = ("eval", "bugfix-test")
+IL = ZoneInfo("Asia/Jerusalem")
+
+
+def _il_day(ts: str) -> str:
+    """Days on the dashboard change at midnight Israel time, not UTC; stored timestamps stay UTC."""
+    return datetime.fromisoformat(ts).astimezone(IL).date().isoformat()
 
 
 def _percentile(values: list[float], pct: float) -> float | None:
@@ -28,13 +36,12 @@ def _cost(tokens_in: int, tokens_out: int, searches: int) -> float:
 
 def stats(days: int = 7, include_internal: bool = False) -> dict:
     since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
-    internal_filter = "" if include_internal else \
-        f"AND (device_id IS NULL OR device_id NOT IN ({','.join('?' * len(INTERNAL_DEVICES))}))"
-    params = [since] + ([] if include_internal else list(INTERNAL_DEVICES))
+    internal, internal_params = internal_filter(include_internal)
+    params = [since] + internal_params
 
-    with _connect() as conn:
+    with connect() as conn:
         answers = [dict(r) for r in conn.execute(
-            f"SELECT * FROM answers WHERE ts >= ? {internal_filter} ORDER BY ts", params)]
+            f"SELECT * FROM answers WHERE ts >= ? {internal} ORDER BY ts", params)]
         ids = [a["id"] for a in answers]
         calls = []
         if ids:
@@ -45,6 +52,12 @@ def stats(days: int = 7, include_internal: bool = False) -> dict:
         lifetime = conn.execute(
             "SELECT COALESCE(SUM(tokens_in),0), COALESCE(SUM(tokens_out),0), COALESCE(SUM(searches),0), "
             "MIN(ts) FROM answers").fetchone()
+        # Burn rate over the same unfiltered traffic as `spent`, so evaluation runs count in both.
+        window_start = max(datetime.now(timezone.utc) - timedelta(days=3),
+                           datetime.fromisoformat(lifetime[3]) if lifetime[3] else datetime.now(timezone.utc))
+        window = conn.execute(
+            "SELECT COALESCE(SUM(tokens_in),0), COALESCE(SUM(tokens_out),0), COALESCE(SUM(searches),0) "
+            "FROM answers WHERE ts >= ?", [window_start.isoformat(timespec="seconds")]).fetchone()
 
     total = len(answers)
     latencies = [a["latency_ms"] / 1000 for a in answers if a["latency_ms"] is not None]
@@ -52,16 +65,16 @@ def stats(days: int = 7, include_internal: bool = False) -> dict:
     guarded = [a for a in answers if a["guard"] and a["guard"] != "pass"]
     rated = [a for a in answers if a["feedback"]]
     downs = [a for a in rated if a["feedback"] == "down"]
-    today = datetime.now(timezone.utc).date().isoformat()
+    today = datetime.now(IL).date().isoformat()
 
     # Daily series: questions, cost, and answers by route.
     by_day: dict[str, dict] = defaultdict(lambda: {"questions": 0, "cost": 0.0, "routes": Counter()})
     for a in answers:
-        day = a["ts"][:10]
+        day = _il_day(a["ts"])
         by_day[day]["questions"] += 1
         by_day[day]["cost"] += _cost(a["tokens_in"] or 0, a["tokens_out"] or 0, a["searches"] or 0)
         by_day[day]["routes"][a["route"] or "unknown"] += 1
-    start = date.fromisoformat(since[:10])
+    start = (datetime.now(IL) - timedelta(days=days)).date()
     daily = []
     for i in range(days + 1):
         d = (start + timedelta(days=i)).isoformat()
@@ -71,10 +84,11 @@ def stats(days: int = 7, include_internal: bool = False) -> dict:
 
     # Budget burn and projected run-out date, from lifetime spend and the recent daily average.
     spent = _cost(lifetime[0], lifetime[1], lifetime[2])
-    recent = [d["cost"] for d in daily[-3:]]
-    per_day = sum(recent) / len(recent) if recent else 0
+    # Divide by the time that actually passed (at least an hour), so today's partial day doesn't dilute it.
+    elapsed_days = max((datetime.now(timezone.utc) - window_start).total_seconds() / 86400, 1 / 24)
+    per_day = _cost(*window) / elapsed_days
     remaining = max(settings.budget_usd - spent, 0)
-    runout = (datetime.now(timezone.utc).date() + timedelta(days=remaining / per_day)).isoformat() \
+    runout = (datetime.now(IL).date() + timedelta(days=remaining / per_day)).isoformat() \
         if per_day > 0 else None
 
     routes = Counter(a["route"] or "unknown" for a in answers)
@@ -117,7 +131,7 @@ def stats(days: int = 7, include_internal: bool = False) -> dict:
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "overview": {
             "questions": total,
-            "questions_today": sum(1 for a in answers if a["ts"].startswith(today)),
+            "questions_today": sum(1 for a in answers if _il_day(a["ts"]) == today),
             "devices": len({a["device_id"] for a in answers if a["device_id"]}),
             "latency_p50_s": _percentile(latencies, 50),
             "latency_p95_s": _percentile(latencies, 95),
@@ -160,16 +174,12 @@ def stats(days: int = 7, include_internal: bool = False) -> dict:
 
 
 def _latest_eval_summary() -> dict | None:
-    """Per-case results of the most recent full evaluation run, if one exists locally."""
-    runs = sorted(RESULTS_DIR.glob("*.json"))
-    best = None
-    for path in runs:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        if best is None or len(data.get("rows", [])) >= len(best[1].get("rows", [])):
-            best = (path, data)
-    if not best:
+    """Per-case results of the latest full evaluation run (the same run the calibration set uses), if any."""
+    found = runs.latest_full_run({c["id"] for c in CASES})
+    if not found:
         return None
-    path, data = best
+    path = found[0]
+    data = json.loads(path.read_text(encoding="utf-8"))
     rows = data["rows"]
     cases: dict[str, dict] = {}
     for r in rows:
@@ -177,8 +187,7 @@ def _latest_eval_summary() -> dict | None:
                                          "code_pass": 0, "judge_pass": 0})
         c["runs"] += 1
         c["code_pass"] += all(ch["pass"] for ch in r["checks"])
-        judge = r.get("judge") or {}
-        c["judge_pass"] += bool(judge) and "_error" not in judge and all(v["pass"] for k, v in judge.items())
+        c["judge_pass"] += bool(judge_passed(r.get("judge")))
     return {"run": path.name, "prompt_version": data.get("prompt_version"), "model": data.get("model"),
             "judge_model": data.get("judge_model"), "runs": len(rows),
             "code_pass": sum(c["code_pass"] for c in cases.values()),
@@ -197,6 +206,8 @@ def quality() -> dict:
             if len(verdicts) == len(calibration["criteria"]):
                 reviewed += 1
             for criterion, choice in verdicts.items():
+                if criterion not in item["judge"]:  # a renamed or unknown criterion must not break the dashboard
+                    continue
                 total += 1
                 agree += choice == "agree"
                 if not item["judge"][criterion]["pass"]:
@@ -206,11 +217,10 @@ def quality() -> dict:
                      "agree": agree, "rate": agree / total if total else None,
                      "fail_rate": fail_agree / fail_total if fail_total else None,
                      **_disagreement_status(calibration["items"], grades)}
-    added = json.loads((BASE_DIR / "eval" / "added_cases.json").read_text(encoding="utf-8")) \
-        if (BASE_DIR / "eval" / "added_cases.json").exists() else []
+    added = review.load_added_cases()
     return {"evaluation": _latest_eval_summary(), "calibration": calibration, "grades": grades,
             "agreement": agreement, "added_cases": added,
-            "judge": {"version": JUDGE_VERSION, "changes": RUBRIC_CHANGES}}
+            "judge": {"version": JUDGE_VERSION, "changes": RUBRIC_CHANGES, "labels": LABELS}}
 
 
 def _disagreement_status(items: list[dict], grades: dict) -> dict:
@@ -225,7 +235,7 @@ def _disagreement_status(items: list[dict], grades: dict) -> dict:
         rejudged = item.get("rejudged") if item.get("rejudged", {}).get("version") == JUDGE_VERSION else None
         item["status"] = {}
         for criterion, choice in grades.get(item["key"], {}).get("verdicts", {}).items():
-            if choice != "disagree":
+            if choice != "disagree" or criterion not in item["judge"]:
                 continue
             expected_pass = not item["judge"][criterion]["pass"]
             if rejudged is None:

@@ -35,6 +35,10 @@ CRITERIA = {
                       "'אם תרצה', 'אתה', 'את מחזיקה', 'אני לא יכול', 'אני לא יכולה'.",
 }
 
+# How the dashboard's Calibrate LLM Judge tab names each criterion.
+LABELS = {"accurate": "Accurate", "no_hidden_advice": "No hidden advice", "right_level": "Right level",
+          "answers_question": "Answers the question", "natural_hebrew": "Natural Hebrew"}
+
 _SCHEMA = {
     "type": "object",
     "properties": {

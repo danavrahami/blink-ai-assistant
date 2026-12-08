@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { getConfig, streamChat } from './api'
+import { ChatHttpError, getConfig, streamChat } from './api'
 import { DevInfo, Feedback, Sources } from './components/AnswerExtras'
 import { MarketCharts } from './components/MarketCharts'
 import { Markdown } from './components/Markdown'
@@ -37,6 +37,10 @@ function toneOf(m: ChatMessage): Tone {
 }
 
 const NETWORK_ERROR = 'אין חיבור לשרת כרגע. כדאי לבדוק שהשרת רץ ולנסות שוב.'
+// The server answered with an error (e.g. a request it rejected), so the connection itself is fine.
+const SERVER_ERROR = 'השרת לא הצליח לענות כרגע. אפשר לנסות שוב בעוד רגע.'
+// No event for this long means the connection stalled (web search + a model round stay well under it).
+const STREAM_IDLE_MS = 60_000
 
 const initial = load()
 
@@ -51,6 +55,7 @@ export default function App() {
   const [dev, setDev] = useState(initial.dev)
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const abortRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
     void getConfig().then((c) => setName(c.assistant_name))
@@ -60,9 +65,23 @@ export default function App() {
     save({ messages, level, deviceId, dev })
   }, [messages, level, deviceId, dev])
 
+  // Follow a streaming answer only while the reader is at the bottom; scrolling up to reread stops it.
+  const followRef = useRef(true)
+  const autoTopRef = useRef(0) // where the last automatic scroll left the list
   useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' })
+    const el = listRef.current
+    if (!el) return
+    // Above the last automatic position: the reader scrolled up, even if the scroll event hasn't fired yet.
+    if (el.scrollTop < autoTopRef.current - 2) followRef.current = false
+    if (followRef.current) {
+      el.scrollTop = el.scrollHeight // instant, so it never fights the reader
+      autoTopRef.current = el.scrollTop
+    }
   }, [messages])
+  const onListScroll = () => {
+    const el = listRef.current
+    if (el) followRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+  }
 
   const updateMessage = (id: string, change: (m: ChatMessage) => ChatMessage) =>
     setMessages((prev) => prev.map((m) => (m.id === id ? change(m) : m)))
@@ -73,15 +92,29 @@ export default function App() {
     const previousTone = [...messages].reverse().find((m) => m.role === 'user')?.tone
     const user: ChatMessage = { id: newId(), role: 'user', content: question, tone: nextTone(previousTone) }
     const answer: ChatMessage = { id: newId(), role: 'assistant', content: '', streaming: true }
+    // The backend accepts at most 50 messages of 8000 chars and uses only the last 12, so send a bounded tail.
     const history = [...messages, user]
       .filter((m) => !m.error && m.content)
-      .map((m) => ({ role: m.role, content: m.content }))
+      .slice(-20)
+      .map((m) => ({ role: m.role, content: m.content.slice(0, 8000) }))
 
     setMessages((prev) => [...prev, user, answer])
     setInput('')
     setBusy(true)
+    followRef.current = true // a new question always scrolls to the answer
+    autoTopRef.current = 0
+
+    const controller = new AbortController()
+    abortRef.current = controller
+    let idle = 0
+    const resetIdle = () => {
+      clearTimeout(idle)
+      idle = window.setTimeout(() => controller.abort('stalled'), STREAM_IDLE_MS)
+    }
+    resetIdle()
 
     const onEvent = (event: ServerEvent) => {
+      resetIdle()
       switch (event.type) {
         case 'status':
           updateMessage(answer.id, (m) => ({ ...m, status: event.text }))
@@ -115,10 +148,14 @@ export default function App() {
     }
 
     try {
-      await streamChat({ messages: history, level: nextLevel, device_id: deviceId }, onEvent)
-    } catch {
-      updateMessage(answer.id, (m) => ({ ...m, error: NETWORK_ERROR }))
+      await streamChat({ messages: history, level: nextLevel, device_id: deviceId }, onEvent, controller.signal)
+    } catch (e) {
+      // A new chat cancels on purpose; a stall or a failed connection is a connection error.
+      const error = e instanceof ChatHttpError ? SERVER_ERROR : NETWORK_ERROR
+      if (controller.signal.reason !== 'new-chat') updateMessage(answer.id, (m) => ({ ...m, error }))
     } finally {
+      clearTimeout(idle)
+      abortRef.current = null
       updateMessage(answer.id, (m) => ({ ...m, streaming: false, status: undefined }))
       setBusy(false)
       inputRef.current?.focus()
@@ -138,7 +175,7 @@ export default function App() {
   }
 
   function newChat() {
-    if (busy) return
+    abortRef.current?.abort('new-chat') // also cancels an answer that is still streaming
     setMessages([])
     inputRef.current?.focus()
   }
@@ -151,7 +188,7 @@ export default function App() {
         <span className="shape shape-pink" aria-hidden="true" />
         <span className="shape shape-green" aria-hidden="true" />
         <div className="brand">
-          <button type="button" className="avatar-btn" aria-label="רענון: שיחה חדשה" disabled={busy}
+          <button type="button" className="avatar-btn" aria-label="רענון: שיחה חדשה"
             onClick={() => { setSpinning(true); newChat() }}>
             <img src="/icon-192.png" alt="" className={`avatar${spinning ? ' spin' : ''}`}
               onAnimationEnd={() => setSpinning(false)} />
@@ -167,12 +204,12 @@ export default function App() {
             <span className="dev-track"><span className="dev-thumb" /></span>dev
           </button>
           {messages.length > 0 && (
-            <button type="button" className="ghost" onClick={newChat} disabled={busy}>שיחה חדשה</button>
+            <button type="button" className="ghost" onClick={newChat}>שיחה חדשה</button>
           )}
         </div>
       </header>
 
-      <main className="messages" ref={listRef} aria-live="polite">
+      <main className="messages" ref={listRef} onScroll={onListScroll} aria-live="polite">
         {messages.length === 0 ? (
           <section className="welcome">
             <h2>היי, כאן {name} <img src="/icon-192.png" alt="" className="title-icon" /></h2>

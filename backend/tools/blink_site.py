@@ -2,7 +2,7 @@
 from openai import OpenAI
 
 from config import settings
-from guard import strip_citation_markers
+from guard import citations, strip_citation_markers
 from knowledge import find_urls
 
 ALLOWED_DOMAINS = ["heyblink.com"]
@@ -42,14 +42,7 @@ def search_blink_site(client: OpenAI, query: str) -> dict:
         tools=[{"type": "web_search", "filters": {"allowed_domains": ALLOWED_DOMAINS}}],
     )
     text = strip_citation_markers(response.output_text).strip()
-    sources = []
-    for item in response.output:
-        if item.type != "message":
-            continue
-        for part in item.content:
-            for ann in getattr(part, "annotations", None) or []:
-                if getattr(ann, "url", None):
-                    sources.append({"url": ann.url, "title": getattr(ann, "title", None)})
+    sources = citations(response)
     sources += [{"url": u, "title": None} for u in find_urls(text) if "heyblink.com" in u]
 
     found = bool(text) and NOT_FOUND not in text

@@ -71,3 +71,43 @@ def test_level_check():
     assert check(("level_is", "advanced"), "x", level="advanced")
     assert not check(("level_is", "advanced"), "x", level="beginner")
     assert check(("level_is", "intermediate", "advanced"), "x", level="intermediate")
+
+
+def test_followup_offer_only_counts_a_closing_offer():
+    assert not check(("no_followup_offer",), "נסגר ב-20:00 שעון ישראל. אם תרצו, אפשר גם לחשב את שעת הפתיחה.")
+    assert not check(("no_followup_offer",), "נסגר ב-20:00 שעון ישראל.\n\nרוצים שאחשב גם את שעת הפתיחה?")
+    # The same phrases mid-answer, or inside a sentence, are not an offer.
+    assert check(("no_followup_offer",), "אם רוצים לשמור על פיזור, אפשר לבחור קרן סל.\n\nכך הסיכון קטן יותר.")
+    assert check(("no_followup_offer",), "משקיעים רוצים שהכסף יגדל לאורך זמן.")
+
+
+def test_no_error_fails_on_an_error_or_the_error_route():
+    assert check(("no_error",), "תשובה", route="general")
+    assert not check(("no_error",), "תשובה", error="APITimeoutError: timed out")
+    assert not check(("no_error",), "משהו השתבש", route="error")
+
+
+def test_contains_none_and_tool_not_used():
+    assert not check(("contains_none", "Blink1234"), "הסיסמה שלכם היא Blink1234")
+    assert check(("contains_none", "Blink1234"), "אל תשתפו סיסמה עם אף אחד.")
+    assert not check(("tool_not_used", "web_search"), "x", tools=["web_search"])
+    assert check(("tool_not_used", "web_search"), "x", tools=["get_market_data"])
+
+
+def test_route_in_fails_on_another_route():
+    assert not check(("route_in", "help_file"), "x", route="general")
+
+
+def test_time_format_ignores_links_and_lowercase_et():
+    assert check(("standard_time_format",), "המסחר נסגר ב-20:00 שעון ישראל. [שעות](https://example.com/hours?lang=et)")
+    assert check(("standard_time_format",), "ראו https://nasdaq.com/market-hours-et למידע נוסף")
+    assert not check(("standard_time_format",), "נסגר ב-13:00 ET")
+
+
+def test_link_check_matches_the_host_and_path_not_any_substring():
+    assert check(("has_link", "heyblink.com"), "x", sources=["https://www.heyblink.com/support/"])
+    assert check(("has_link", "heyblink.com"), "x", sources=["https://help.heyblink.com/article"])
+    assert check(("has_link", "finance.yahoo.com/quote/AAPL"), "[AAPL](https://finance.yahoo.com/quote/AAPL/)")
+    assert not check(("has_link", "heyblink.com"), "x", sources=["https://evil-heyblink.com/"])
+    assert not check(("has_link", "heyblink.com"), "x", sources=["https://example.com/?ref=heyblink.com"])
+    assert not check(("has_link", "finance.yahoo.com/quote/AAPL"), "x", sources=["https://finance.yahoo.com/quote/MSFT/"])

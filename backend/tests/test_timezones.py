@@ -7,6 +7,7 @@
 """
 import pytest
 
+from tools import timezones
 from tools.timezones import convert_time
 
 
@@ -70,3 +71,8 @@ def test_hebrew_labels_and_city_fallback():
 def test_invalid_input_returns_error_for_the_model(date, time, from_zone, to_zone):
     result = convert_time(date, time, from_zone, to_zone)
     assert set(result) == {"error"}
+
+
+@pytest.mark.parametrize("name", ["", "../etc/passwd", "Not/A_Zone"])
+def test_unknown_or_path_like_zones_are_rejected_without_error(name):
+    assert timezones._zone(name) is None

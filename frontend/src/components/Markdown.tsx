@@ -14,9 +14,10 @@ interface HastNode {
 // range order stay correct inside right-to-left text. Times must match before plain numbers.
 const UTC_OFFSET = String.raw`(?:UTC|GMT)\s?[-+−]\s?\d{1,2}(?::\d{2})?`
 const TIME = String.raw`\d{1,2}:\d{2}(?::\d{2})?(?:\s?(?:[ap]\.m\.|[ap]m))?`
-const PLAIN = String.raw`[-+−]?\$?\d[\d,]*(?:\.\d+)?%?`
+// A sign right after a letter is a Hebrew prefix hyphen ("כ-3%", "ב-24"), not a minus.
+const PLAIN = String.raw`(?:(?<!\p{L})[-+−])?\$?\d+(?:,\d{3})*(?:\.\d+)?%?`
 const ATOM = `(?:${UTC_OFFSET}|${TIME}|${PLAIN})`
-const NUMBER = new RegExp(`${ATOM}(?:\\s?[–-]\\s?${ATOM})?`, 'gi')
+const NUMBER = new RegExp(`${ATOM}(?:\\s?[–-]\\s?${ATOM})?`, 'giu')
 
 function splitNumbers(value: string): HastNode[] {
   const out: HastNode[] = []

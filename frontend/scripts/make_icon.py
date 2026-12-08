@@ -1,4 +1,4 @@
-# Run: uv run --no-project --with pillow python scripts/make_icon.py
+# Run: uv run --no-project --with pillow python scripts/make_icon.py [output-dir] [--preview]
 """Blinky icon: Blink's yellow rounded square with a navy upside-down smiley (like 🙃)."""
 import math, sys
 from pathlib import Path
@@ -41,18 +41,20 @@ def icon(size, maskable=False):
         face(d, S / 2, S / 2 - S * 0.05, S * 0.40)
     return img.resize((size, size), Image.LANCZOS)
 
-out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent / "public"
+args = [a for a in sys.argv[1:] if a != "--preview"]
+out = Path(args[0]) if args else Path(__file__).resolve().parent.parent / "public"
 out.mkdir(parents=True, exist_ok=True)
 icon(512).save(out / "icon-512.png")
 icon(192).save(out / "icon-192.png")
 icon(512, maskable=True).save(out / "icon-maskable-512.png")
 icon(180).save(out / "apple-touch-icon.png")
 icon(64).save(out / "favicon.png")
-# Preview strip at real sizes: header (42px), tab (16/32px), home screen (180px)
-strip = Image.new("RGB", (460, 200), (248, 248, 248))
-strip.paste(icon(180), (10, 10), icon(180))
-strip.paste(icon(84), (210, 58), icon(84))
-strip.paste(icon(42), (320, 79), icon(42))
-strip.paste(icon(32), (380, 84), icon(32))
-strip.paste(icon(16), (430, 92), icon(16))
-# strip.save(out.parent / "icon-preview.png")  # uncomment to preview all sizes
+if "--preview" in sys.argv:
+    # Preview strip at real sizes: header (42px), tab (16/32px), home screen (180px)
+    strip = Image.new("RGB", (460, 200), (248, 248, 248))
+    strip.paste(icon(180), (10, 10), icon(180))
+    strip.paste(icon(84), (210, 58), icon(84))
+    strip.paste(icon(42), (320, 79), icon(42))
+    strip.paste(icon(32), (380, 84), icon(32))
+    strip.paste(icon(16), (430, 92), icon(16))
+    strip.save(out.parent / "icon-preview.png")

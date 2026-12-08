@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import type { MarketSeries } from '../types'
 
 const PERIOD_LABEL: Record<string, string> = {
@@ -76,7 +77,8 @@ function PriceChart({ series }: { series: MarketSeries }) {
   const path = linePath(values, s)
   const area = `${path} L${s.x(values.length - 1, values.length).toFixed(1)},${H - PAD.bottom} L${PAD.left},${H - PAD.bottom} Z`
   const color = up ? 'var(--green)' : 'var(--red)'
-  const gradientId = `fill-${series.symbol}`
+  // Unique per chart: the same ticker can be charted in several answers, and SVG ids are page-wide.
+  const gradientId = `fill-${useId().replace(/:/g, '')}`
 
   return (
     <figure className="chart">
@@ -116,7 +118,12 @@ function CompareChart({ series }: { series: MarketSeries[] }) {
     return sr.points.map((p) => (p[1] / base - 1) * 100)
   })
   const s = scale([0, ...pctSeries.flat()])
-  const longest = series.reduce((a, b) => (b.points.length > a.points.length ? b : a))
+  // One date axis for all series, so a symbol with a missing day still lines up in time with the others.
+  const dates = [...new Set(series.flatMap((sr) => sr.points.map((p) => p[0])))].sort()
+  const column = new Map(dates.map((d, i) => [d, i]))
+  const datedPath = (sr: MarketSeries, vals: number[]) => sr.points
+    .map((p, j) => `${j ? 'L' : 'M'}${s.x(column.get(p[0])!, dates.length).toFixed(1)},${s.y(vals[j]).toFixed(1)}`)
+    .join(' ')
   const pctFormat = (n: number) => `${n > 0 ? '+' : ''}${n.toFixed(1)}%`
 
   return (
@@ -130,10 +137,10 @@ function CompareChart({ series }: { series: MarketSeries[] }) {
       <svg viewBox={`0 0 ${W} ${H}`} style={{ direction: 'ltr' }} role="img" aria-label="השוואת שינוי באחוזים">
         <line x1={PAD.left} x2={W - PAD.right} y1={s.y(0)} y2={s.y(0)} className="baseline" />
         {pctSeries.map((vals, i) => (
-          <path key={series[i].symbol} d={linePath(vals, s)} fill="none"
+          <path key={series[i].symbol} d={datedPath(series[i], vals)} fill="none"
             stroke={SERIES_COLORS[i % SERIES_COLORS.length]} strokeWidth="2" strokeLinejoin="round" />
         ))}
-        <AxisLabels s={s} first={longest.points[0][0]} last={longest.points[longest.points.length - 1][0]}
+        <AxisLabels s={s} first={dates[0]} last={dates[dates.length - 1]}
           format={pctFormat} />
       </svg>
       <ul className="legend">

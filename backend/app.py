@@ -12,6 +12,7 @@ import monitoring
 import review
 from agent import run_chat
 from config import settings
+from eval.judge import CRITERIA
 
 app = FastAPI(title=f"{settings.assistant_name} API")
 
@@ -67,7 +68,7 @@ def feedback(req: FeedbackRequest):
 def _check_admin(code: str) -> None:
     if not settings.admin_code:
         raise HTTPException(503, "Set ADMIN_CODE in backend/.env to enable the admin dashboard.")
-    if not secrets.compare_digest(code, settings.admin_code):
+    if not secrets.compare_digest(code.encode("utf-8"), settings.admin_code.encode("utf-8")):
         raise HTTPException(401, "Wrong admin code.")
 
 
@@ -134,5 +135,7 @@ def admin_quality(x_admin_code: str = Header(default="")):
 @app.post("/api/admin/calibration")
 def admin_calibration(req: CalibrationRequest, x_admin_code: str = Header(default="")):
     _check_admin(x_admin_code)
+    if set(req.verdicts) - set(CRITERIA):
+        raise HTTPException(400, f"Unknown criteria: {sorted(set(req.verdicts) - set(CRITERIA))}")
     monitoring.save_calibration(req.key, req.verdicts, req.comment)
     return {"ok": True}

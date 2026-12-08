@@ -2,7 +2,8 @@ import { defineConfig, devices } from '@playwright/test'
 
 // Two suites:
 //   npm run test:e2e        UI tests with a mocked API: fast, free, deterministic.
-//   npm run test:e2e:live   The 3 example questions against the real backend (costs a few cents).
+//   npm run test:e2e:live   The 3 example questions and the admin dashboard against the real backend (a few cents).
+// The chat tests run on a Pixel 7; the admin dashboard tests switch to desktop Chrome.
 const live = Boolean(process.env.E2E_LIVE)
 
 export default defineConfig({
@@ -16,6 +17,7 @@ export default defineConfig({
   grepInvert: live ? undefined : /@live/,
   use: {
     baseURL: 'http://localhost:5173',
+    timezoneId: 'Asia/Jerusalem', // date labels must not depend on the machine running the tests
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

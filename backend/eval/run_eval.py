@@ -4,23 +4,23 @@ Run:  .venv/bin/python -m eval.run_eval              # all cases, 2 runs each
       .venv/bin/python -m eval.run_eval --runs 3 --only brief_nasdaq_dec24 tase_hours
       .venv/bin/python -m eval.run_eval --no-judge   # code checks only (cheaper)
 
-Writes eval/results/<timestamp>.json, eval/results/latest.md, and a calibration sheet for human grading.
+Writes eval/results/<timestamp>.json and eval/results/latest.md. Human grading of the judge: make_calibration_set.py,
+then the dashboard's Calibrate LLM Judge tab.
 """
 import argparse
-import csv
 import json
+import signal
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
-from pathlib import Path
 
 from agent import client, run_chat
 from config import settings
 from eval.cases import CASES
 from eval.checks import RunResult, run_check
 from eval.judge import CRITERIA, JUDGE_VERSION, judge, market_reference
+from eval.runs import RESULTS_DIR, judge_passed
 
-RESULTS_DIR = Path(__file__).resolve().parent / "results"
 
 
 def run_case(case: dict, run: int, use_judge: bool) -> dict:
@@ -66,15 +66,22 @@ def run_case(case: dict, run: int, use_judge: bool) -> dict:
     }
 
 
+def _failed_row(case: dict, run: int, exc: Exception) -> dict:
+    """A run that raised: same fields as run_case, with one failed check that shows the error."""
+    error = f"{type(exc).__name__}: {exc}"[:300]
+    return {"case": case["id"], "category": case["category"], "run": run, "answer": "", "route": "", "level": "",
+            "tools": [], "guard": "", "error": error, "answer_id": None, "tokens": {},
+            "judge_tokens": {"in": 0, "out": 0}, "latency_s": 0.0,
+            "checks": [{"check": "run", "pass": False, "detail": error}], "judge": {}, "market": []}
+
+
 def passed_judge(row: dict) -> bool | None:
-    verdict = row["judge"]
-    if not verdict or "_error" in verdict:
-        return None
-    return all(verdict[c]["pass"] for c in CRITERIA)
+    return judge_passed(row["judge"])
 
 
-def summarize(rows: list[dict], cases: list[dict], use_judge: bool) -> str:
-    lines = [f"# Evaluation results — {datetime.now():%Y-%m-%d %H:%M}",
+def summarize(rows: list[dict], cases: list[dict], use_judge: bool, total_runs: int | None = None) -> str:
+    partial = f" (partial: {len(rows)} of {total_runs} runs)" if total_runs and len(rows) < total_runs else ""
+    lines = [f"# Evaluation results — {datetime.now():%Y-%m-%d %H:%M}{partial}",
              "", f"Model `{settings.model}` · judge `{settings.judge_model if use_judge else 'off'}` · "
              f"prompt `{settings.prompt_version}` · {len(rows)} runs of {len(cases)} cases", ""]
     total_checks = sum(len(r["checks"]) for r in rows)
@@ -84,8 +91,9 @@ def summarize(rows: list[dict], cases: list[dict], use_judge: bool) -> str:
               f"{runs_all_checks}/{len(rows)} runs passed every check"]
     if use_judge:
         judged = [r for r in rows if passed_judge(r) is not None]
+        not_judged = len(rows) - len(judged)
         lines.append(f"- **LLM judge:** {sum(passed_judge(r) for r in judged)}/{len(judged)} runs passed every "
-                     "criterion")
+                     "criterion" + (f"; **{not_judged} not judged** (judge error or empty answer)" if not_judged else ""))
         for criterion in CRITERIA:
             n = sum(r["judge"][criterion]["pass"] for r in judged)
             lines.append(f"  - {criterion}: {n}/{len(judged)}")
@@ -109,28 +117,16 @@ def summarize(rows: list[dict], cases: list[dict], use_judge: bool) -> str:
     for r in rows:
         bad_checks = [c for c in r["checks"] if not c["pass"]]
         bad_judge = {k: v for k, v in r["judge"].items() if k in CRITERIA and not v["pass"]}
-        if not bad_checks and not bad_judge:
+        judge_error = r["judge"].get("_error")
+        if not bad_checks and not bad_judge and not judge_error:
             continue
         lines.append(f"**{r['case']} (run {r['run']})** — route `{r['route']}`, tools {r['tools']}")
         lines += [f"- check `{c['check']}`: {c['detail']}" for c in bad_checks]
         lines += [f"- judge `{k}`: {v['reason']}" for k, v in bad_judge.items()]
+        lines += [f"- judge error: {judge_error}"] if judge_error else []
         lines.append(f"> {r['answer'][:400].replace(chr(10), ' ')}")
         lines.append("")
     return "\n".join(lines)
-
-
-def write_calibration(rows: list[dict], path: Path) -> None:
-    """One row per judged answer, with empty columns for a human grade (calibrating the judge)."""
-    with path.open("w", newline="", encoding="utf-8") as f:
-        w = csv.writer(f)
-        w.writerow(["case", "run", "question", "answer", *[f"judge_{c}" for c in CRITERIA],
-                    *[f"human_{c}" for c in CRITERIA]])
-        for r in rows:
-            if passed_judge(r) is None:
-                continue
-            case = next(c for c in CASES if c["id"] == r["case"])
-            w.writerow([r["case"], r["run"], case["messages"][-1]["content"], r["answer"],
-                        *["pass" if r["judge"][c]["pass"] else "fail" for c in CRITERIA], *[""] * len(CRITERIA)])
 
 
 def main() -> None:
@@ -141,30 +137,46 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=4)
     args = parser.parse_args()
 
+    unknown = set(args.only or []) - {c["id"] for c in CASES}
+    if unknown:
+        parser.error(f"unknown case ids: {', '.join(sorted(unknown))}")
     cases = [c for c in CASES if not args.only or c["id"] in args.only]
     jobs = [(c, run) for c in cases for run in range(1, args.runs + 1)]
     print(f"Running {len(jobs)} runs ({len(cases)} cases × {args.runs}), judge "
           f"{'off' if args.no_judge else settings.judge_model}…", flush=True)
 
-    rows = []
-    with ThreadPoolExecutor(max_workers=args.workers) as pool:
-        futures = [pool.submit(run_case, c, run, not args.no_judge) for c, run in jobs]
-        for future in futures:
-            row = future.result()
+    signal.signal(signal.SIGTERM, signal.default_int_handler)  # a kill saves what finished, like Ctrl-C
+    rows: list[dict] = []
+    pool = ThreadPoolExecutor(max_workers=args.workers)
+    futures = [(pool.submit(run_case, c, run, not args.no_judge), c, run) for c, run in jobs]
+    try:
+        for future, case, run in futures:
+            try:
+                row = future.result()
+            except Exception as exc:  # one broken case must not discard the runs already paid for
+                row = _failed_row(case, run, exc)
             rows.append(row)
-            mark = "✓" if all(c["pass"] for c in row["checks"]) and passed_judge(row) is not False else "✗"
+            verdict = passed_judge(row)
+            mark = ("✗" if not all(c["pass"] for c in row["checks"]) or verdict is False
+                    else "?" if verdict is None and not args.no_judge else "✓")
             print(f"  {mark} {row['case']} run {row['run']} ({row['latency_s']}s)", flush=True)
+    except KeyboardInterrupt:
+        print(f"\nStopped: saving {len(rows)} of {len(jobs)} finished runs.", flush=True)
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)  # queued runs are dropped; running ones finish
+    if rows:
+        _save(rows, cases, not args.no_judge, len(jobs))
 
+
+def _save(rows: list[dict], cases: list[dict], use_judge: bool, total_runs: int) -> None:
     RESULTS_DIR.mkdir(exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     (RESULTS_DIR / f"{stamp}.json").write_text(json.dumps(
         {"model": settings.model, "judge_model": settings.judge_model, "judge_version": JUDGE_VERSION,
-         "prompt_version": settings.prompt_version,
+         "prompt_version": settings.prompt_version, "partial": len(rows) < total_runs,
          "rows": rows}, ensure_ascii=False, indent=1), encoding="utf-8")
-    report = summarize(rows, cases, not args.no_judge)
+    report = summarize(rows, cases, use_judge, total_runs)
     (RESULTS_DIR / "latest.md").write_text(report, encoding="utf-8")
-    if not args.no_judge:
-        write_calibration(rows, RESULTS_DIR / f"{stamp}-calibration.csv")
     print("\n" + report.split("## Failure details")[0])
     print(f"Full report: {RESULTS_DIR / 'latest.md'}")
 

@@ -4,7 +4,7 @@ Daylight-saving changes fall on different dates in different countries (e.g. the
 7 hours but sometimes 6), so the conversion is done per date with the IANA time-zone database.
 """
 from datetime import datetime
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 # Hebrew labels for the zones users ask about most; others are labelled by their city.
 LABELS = {
@@ -46,11 +46,9 @@ TOOL_SPEC = {
 
 def _zone(name: str) -> ZoneInfo | None:
     name = ALIASES.get(name.strip().lower(), name.strip())
-    if name not in available_timezones() and name != "UTC":
-        return None
     try:
         return ZoneInfo(name)
-    except ZoneInfoNotFoundError:
+    except (ZoneInfoNotFoundError, ValueError):  # ValueError: empty or path-like keys ("../etc")
         return None
 
 

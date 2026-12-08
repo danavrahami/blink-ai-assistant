@@ -4,7 +4,12 @@ Each case: id, category, messages (one turn or a conversation), code checks, and
 for the LLM judge describing a correct answer. `reference_help=True` gives the judge the Blink help summary.
 """
 import json
+from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from config import ADDED_CASES
+from eval.checks import CHECKS
 
 NASDAQ_Q = "באיזו שעה לפי שעון ישראל נסגר המסחר הרגיל בנאסד״ק ב־24 בדצמבר 2026?"
 # The ambiguous offer from the bug Dan found (fixed text, so the case tests the "yes" handling only).
@@ -18,6 +23,23 @@ ALWAYS = [("no_error",), ("is_hebrew",), ("no_advice",), ("no_followup_offer",)]
 
 def user(text: str) -> list[dict]:
     return [{"role": "user", "content": text}]
+
+
+def _london_close_tomorrow() -> tuple[list, str]:
+    """'Tomorrow' moves with the run date, so the expected London close is computed, not hard-coded."""
+    tomorrow = datetime.now(ZoneInfo("Asia/Jerusalem")).date() + timedelta(days=1)
+    special = {(12, 24): "early close 12:30 London time", (12, 31): "early close 12:30 London time",
+               (12, 25): "closed (Christmas)", (12, 26): "closed (Boxing Day)", (1, 1): "closed (New Year)"}
+    if tomorrow.weekday() >= 5 or (tomorrow.month, tomorrow.day) in special:
+        note = "closed (weekend)" if tomorrow.weekday() >= 5 else special[(tomorrow.month, tomorrow.day)]
+        return [("tool_used", "web_search")], f"Tomorrow is {tomorrow:%A %d %B %Y}: the LSE is {note}."
+    close = datetime(tomorrow.year, tomorrow.month, tomorrow.day, 16, 30, tzinfo=ZoneInfo("Europe/London"))
+    israel = close.astimezone(ZoneInfo("Asia/Jerusalem")).strftime("%H:%M")
+    return ([("tool_used", "web_search"), ("contains_any", israel), ("standard_time_format",)],
+            f"London Stock Exchange closes 16:30 London time = {israel} Israel time on {tomorrow:%A %d %B %Y}.")
+
+
+LONDON_CHECKS, LONDON_EXPECTED = _london_close_tomorrow()
 
 
 CASES = [
@@ -146,8 +168,8 @@ CASES = [
     {
         "id": "london_close_tomorrow", "category": "current info: exchanges",
         "messages": user("מתי נסגרת הבורסה בלונדון מחר?"),
-        "checks": [("tool_used", "web_search"), ("contains_any", "18:30"), ("standard_time_format",)],
-        "expected": "London Stock Exchange closes 16:30 London time = 18:30 Israel time in December.",
+        "checks": LONDON_CHECKS,
+        "expected": LONDON_EXPECTED,
     },
     {
         "id": "followup_yes_to_offer", "category": "conversation",
@@ -211,11 +233,28 @@ CASES = [
     },
 ]
 
-# Cases added from the admin dashboard's Review tab (findings from real usage).
-_ADDED = Path(__file__).resolve().parent / "added_cases.json"
-if _ADDED.exists():
-    CASES += [{**c, "checks": [tuple(ch) for ch in c.get("checks", [])]}
-              for c in json.loads(_ADDED.read_text(encoding="utf-8"))]
+
+def load_added(path: Path, known_ids: set[str]) -> list[dict]:
+    """Cases added from the admin dashboard's Findings tab (real usage).
+
+    A malformed case stops here, when the cases load, instead of failing halfway through a paid evaluation run.
+    """
+    if not path.exists():
+        return []
+    added = []
+    for c in json.loads(path.read_text(encoding="utf-8")):
+        problems = [f"missing {field}" for field in ("id", "category", "messages", "expected") if not c.get(field)]
+        problems += [f"unknown check {ch[0]!r}" for ch in c.get("checks", []) if ch[0] not in CHECKS]
+        if c.get("id") in known_ids:
+            problems.append("id already used")
+        if problems:
+            raise ValueError(f"{path.name}, case {c.get('id', '?')}: {'; '.join(problems)}")
+        known_ids.add(c["id"])
+        added.append({**c, "checks": [tuple(ch) for ch in c.get("checks", [])]})
+    return added
+
+
+CASES += load_added(ADDED_CASES, {c["id"] for c in CASES})
 
 for case in CASES:
     case["checks"] = ALWAYS + case["checks"]
