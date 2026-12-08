@@ -250,7 +250,7 @@ export default function AdminPage() {
       <nav className="admin-tabs" role="tablist" aria-label="Dashboard sections">
         {(['overview', 'review', 'quality'] as const).map((t) => (
           <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => switchTab(t)}>
-            {t === 'overview' ? 'Overview' : t === 'review' ? `Review${o?.open_findings ? ` (${o.open_findings})` : ''}` : 'Quality'}
+            {t === 'overview' ? 'Overview' : t === 'review' ? `Review${o?.open_findings ? ` (${o.open_findings})` : ''}` : 'Calibrate LLM Judge'}
           </button>
         ))}
       </nav>
@@ -280,7 +280,7 @@ export default function AdminPage() {
               <div className="tile-value">{o.quality?.runs ? pct((o.quality.judge_pass ?? 0) / o.quality.runs) : '—'}</div>
               <div className="tile-note">
                 {o.quality?.runs ? `${o.quality.judge_pass}/${o.quality.runs} evaluation runs pass · prompt ${o.quality.prompt_version}` : 'No evaluation run yet'}
-                {o.quality?.agreement != null ? ` · judge agreement ${pct(o.quality.agreement)}` : ''} → Quality
+                {o.quality?.agreement != null ? ` · judge agreement ${pct(o.quality.agreement)}` : ''} → Calibrate LLM Judge
               </div>
             </button>
           </div>

@@ -114,7 +114,7 @@ Every answer is logged with its source (help file, Blink-site search, web search
 |---|---|---|
 | **Overview** | What's happening? | Usage, response time, errors, guard rate, help-file coverage, 👎 rate, open findings, budget burn with a projected run-out date, answer sources, market-data sources and cache hit ratio, most-asked and unsupported tickers, tool latency |
 | **Review** | What needs fixing? | Every 👎, help-file gap, failed answer and tool error gets a decision (open, fixed, content team, won't fix, test traffic) and a note; **Add to evaluation set** turns a finding into a permanent test case (`backend/eval/added_cases.json`) |
-| **Quality** | Did the fixes work? | Latest evaluation results per case, the cases added from Review, and **judge calibration**: a human agrees or disagrees with the LLM judge's verdicts on saved answers, giving an agreement rate |
+| **Calibrate LLM Judge** | Did the fixes work, and can the judge be trusted? | Latest evaluation results per case, the cases added from Review, and **judge calibration**: a human agrees or disagrees with the LLM judge's verdicts on saved answers, giving an agreement rate |
 
 Evaluation and test traffic is hidden by default. Example of the loop: the model guessed the ticker `SNP` for the S&P 500; the tool error showed up in Review, became the `sp500_index` evaluation case, and a prompt rule (indices aren't tickers: use SPY or VOO) made it pass. Likewise, the phone-number question showed up as a help-file gap and was added to the help summary.
 

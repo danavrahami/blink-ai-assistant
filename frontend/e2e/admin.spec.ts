@@ -110,7 +110,7 @@ test('quality tab: evaluation results and judge calibration grades are saved', a
   await page.goto('/admin')
   await page.getByLabel('Admin code').fill('x')
   await page.getByRole('button', { name: 'Open dashboard' }).click()
-  await page.getByRole('tab', { name: 'Quality' }).click()
+  await page.getByRole('tab', { name: 'Calibrate LLM Judge' }).click()
   await expect(page.getByRole('heading', { name: 'Judge calibration' })).toBeVisible()
   await expect(page.getByText('33/34')).toBeVisible()
   await expect(page.locator('.cal-q')).toHaveText('מה שעות המסחר בבורסה בתל אביב?')
