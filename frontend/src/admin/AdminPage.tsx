@@ -89,10 +89,10 @@ function Budget({ b, daily }: { b: Stats['budget']; daily: Stats['daily'] }) {
         {' '}Estimate from logged tokens at ${b.rates.input_per_m}/M in, ${b.rates.output_per_m}/M out, ${b.rates.per_search}/search; judge calls not included.
       </p>
       <div className="bars" aria-label="Estimated cost per day">
-        {daily.map((d) => (
+        {daily.map((d, i) => (
           <div key={d.date} className="bar-col" title={`${day(d.date)}: ${usd(d.cost)}`}>
             <div className="bar" style={{ height: `${(d.cost / max) * 100}%` }} />
-            <span>{day(d.date).split(' ')[0]}</span>
+            <span>{i % Math.ceil(daily.length / 8) === 0 || i === daily.length - 1 ? day(d.date) : ''}</span>
           </div>
         ))}
       </div>

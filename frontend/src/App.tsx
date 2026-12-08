@@ -17,10 +17,9 @@ const SIMPLER = 'אפשר להסביר את זה בצורה פשוטה יותר?
 const MORE_DETAIL = 'אפשר יותר פרטים?'
 const TONES: Tone[] = ['pink', 'green', 'purple']
 
-/** A random card color, different from the previous question's. */
-function pickTone(previous?: Tone): Tone {
-  const options = TONES.filter((t) => t !== previous)
-  return options[Math.floor(Math.random() * options.length)]
+/** Card colors in turn: pink, green, purple, then pink again. */
+function nextTone(previous?: Tone): Tone {
+  return previous ? TONES[(TONES.indexOf(previous) + 1) % TONES.length] : TONES[0]
 }
 
 /** Messages saved before colors existed get a stable color from their id. */
@@ -63,7 +62,7 @@ export default function App() {
     const question = text.trim()
     if (!question || busy) return
     const previousTone = [...messages].reverse().find((m) => m.role === 'user')?.tone
-    const user: ChatMessage = { id: newId(), role: 'user', content: question, tone: pickTone(previousTone) }
+    const user: ChatMessage = { id: newId(), role: 'user', content: question, tone: nextTone(previousTone) }
     const answer: ChatMessage = { id: newId(), role: 'assistant', content: '', streaming: true }
     const history = [...messages, user]
       .filter((m) => !m.error && m.content)

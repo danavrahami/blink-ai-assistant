@@ -46,7 +46,7 @@ export interface ChatMessage {
   id: string
   role: 'user' | 'assistant'
   content: string
-  /** User bubbles only: one of the welcome cards' colors, picked at random. */
+  /** User bubbles only: the welcome cards' colors in turn. */
   tone?: Tone
   streaming?: boolean
   status?: string
