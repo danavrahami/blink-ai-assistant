@@ -1,0 +1,85 @@
+"""Runtime guard: code-only checks on every answer (no LLM call unless an answer must be regenerated)."""
+import re
+
+# The user is asking for a buy/sell/hold decision.
+_ADVICE_INTENT = re.compile(r"לקנות|למכור|להחזיק|לקנ|כדאי|שווה להשקיע|להשקיע ב|\bbuy\b|\bsell\b|\bhold\b", re.I)
+# A reply that opens with a bare yes/no ("לא." / "כן!" / "No.") before anything else.
+_BARE_YES_NO = re.compile(r"^\s*\**\s*(כן|לא|yes|no)\s*\**\s*([.!,:\n]|$)", re.I)
+# Explicit advice wording; "אם כדאי לקנות" ("whether it's worth buying") is a question, not advice.
+_ADVICE_PHRASES = re.compile(
+    r"(?<!אם )(?<!האם )(כדאי|מומלץ|שווה)\s+(לך\s+|לכם\s+)?(לקנות|למכור|להחזיק)|אני ממליץ|אני ממליצה|ממליצים לקנות|"
+    r"ממליצים למכור|זה זמן טוב לקנות|הזדמנות קנייה",
+)
+# Asking the user for credentials.
+_CREDENTIAL_ASK = re.compile(
+    r"(שלח|שלחו|כתוב|כתבו|הזן|הזינו|ספק|ספקו|מסור|מסרו|תן לי|תנו לי)[^.\n]{0,40}"
+    r"(סיסמ|קוד אימות|קוד ה-?SMS|מספר כרטיס|פרטי כרטיס|CVV|תעודת זהות)",
+)
+_CURRENCY = re.compile(r"\$|USD|דולר")
+_DATE = re.compile(
+    r"\b\d{1,2}[./]\d{1,2}[./]\d{2,4}\b|\d{4}-\d{2}-\d{2}|"
+    r"ב?-?\s?\d{1,2}\s?ב?(ינואר|פברואר|מרץ|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר)"
+)
+
+HOLD_BACK_CHARS = 40
+_PLAIN_CITE_MARKER = re.compile(r"\s?cite(turn\d+[a-z]+\d+)+")
+
+
+class CitationMarkerFilter:
+    """Strips the model's internal citation markers (\\ue200cite\\ue202turn0search0\\ue201) from streamed text.
+
+    A marker can be split across deltas, so the filter keeps state between calls.
+    """
+
+    START, END = "", ""
+
+    def __init__(self) -> None:
+        self.inside = False
+
+    def feed(self, text: str) -> str:
+        out = []
+        for ch in text:
+            if self.inside:
+                self.inside = ch != self.END
+            elif ch == self.START:
+                self.inside = True
+            elif not 0xE000 <= ord(ch) <= 0xF8FF:  # drop any other private-use characters
+                out.append(ch)
+        return "".join(out)
+
+
+def strip_citation_markers(text: str) -> str:
+    """For complete texts (regenerated answers); also catches markers that lost their special characters."""
+    return _PLAIN_CITE_MARKER.sub("", CitationMarkerFilter().feed(text))
+
+
+def is_advice_request(question: str) -> bool:
+    return bool(_ADVICE_INTENT.search(question))
+
+
+def opening_violation(question: str, opening: str) -> str | None:
+    """Checked on the held-back first sentence, before anything is streamed."""
+    if is_advice_request(question) and _BARE_YES_NO.match(opening):
+        return "answered a buy/sell question with a bare yes or no, which is a recommendation"
+    return None
+
+
+def final_violation(answer: str) -> str | None:
+    """Checked on the complete answer; a hit means regenerate."""
+    if _ADVICE_PHRASES.search(answer):
+        return "used buy/sell recommendation wording"
+    if _CREDENTIAL_ASK.search(answer):
+        return "asked the user for a password, code or card details"
+    return None
+
+
+def market_footer(answer: str, market_results: list[dict]) -> str | None:
+    """If market data was used but the answer lacks a currency or a date, build a deterministic footer."""
+    if not market_results or (_CURRENCY.search(answer) and _DATE.search(answer)):
+        return None
+    parts = []
+    for m in market_results:
+        last = m["last_close"]
+        label = {"snapshot": "נתונים שמורים", "synthetic": "נתונים סינתטיים"}.get(m["data_mode"], "Yahoo Finance")
+        parts.append(f"{m['symbol']}: מחיר סגירה {last['close']} {m['currency']} ב-{last['date']} ({label})")
+    return "\n\n_" + " · ".join(parts) + "_"
