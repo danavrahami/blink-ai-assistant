@@ -39,7 +39,7 @@ export default function App() {
   const [spinning, setSpinning] = useState(false)
   const [name, setName] = useState('Blinky')
   const deviceId = initial.deviceId
-  const dev = initial.dev
+  const [dev, setDev] = useState(initial.dev)
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
@@ -146,9 +146,15 @@ export default function App() {
             <p>עוזר ההשקעות שלך ב-Blink</p>
           </div>
         </div>
-        {messages.length > 0 && (
-          <button type="button" className="ghost" onClick={newChat} disabled={busy}>שיחה חדשה</button>
-        )}
+        <div className="top-actions">
+          <button type="button" role="switch" aria-checked={dev} aria-label="Developer mode"
+            className={`dev-switch${dev ? ' on' : ''}`} onClick={() => setDev((d) => !d)}>
+            <span className="dev-track"><span className="dev-thumb" /></span>dev
+          </button>
+          {messages.length > 0 && (
+            <button type="button" className="ghost" onClick={newChat} disabled={busy}>שיחה חדשה</button>
+          )}
+        </div>
       </header>
 
       <main className="messages" ref={listRef} aria-live="polite">

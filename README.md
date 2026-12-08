@@ -43,7 +43,7 @@ Open **http://localhost:5173**. For the phone view use Chrome's device toolbar (
 | URL | What it shows |
 |---|---|
 | http://localhost:5173 | The chat |
-| http://localhost:5173/?dev=1 | The chat plus, under each answer, its source, level, tokens, time and guard result (`?dev=0` turns it off) |
+| http://localhost:5173/?dev=1 | The chat plus, under each answer, its source, level, tokens, time and guard result (`?dev=0` turns it off; the **dev** switch in the header does the same, which is how to toggle it in the installed app) |
 | http://localhost:5173/admin | Admin dashboard (asks for `ADMIN_CODE`) |
 
 ### Configuration (`backend/.env`)
@@ -93,7 +93,7 @@ flowchart TB
 
 ```bash
 cd backend && .venv/bin/python -m pytest              # 64 unit tests, no network
-cd frontend && npm run test:e2e                       # 18 UI tests, mocked API, phone emulation
+cd frontend && npm run test:e2e                       # 19 UI tests, mocked API, phone emulation
 cd frontend && npm run test:e2e:live                  # the 3 example questions + dashboard, real model
 cd backend && .venv/bin/python -m eval.run_eval       # evaluation set: 19 cases × 2 runs
 ```

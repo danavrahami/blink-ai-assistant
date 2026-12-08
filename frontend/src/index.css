@@ -88,6 +88,44 @@ button:disabled { cursor: default; opacity: 0.5; }
   font-weight: 500;
 }
 
+/* Developer-mode switch: shows token counts, latency and guard results under answers */
+.top-actions { position: relative; display: flex; align-items: center; gap: 10px; }
+.dev-switch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: none;
+  padding: 4px 0;
+  direction: ltr; /* standard switch: off = thumb left, on = thumb right */
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--navy-soft);
+}
+.dev-track {
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: inset 0 0 0 2px var(--navy);
+  transition: background 0.2s;
+}
+.dev-thumb {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  width: 10px;
+  height: 10px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: var(--navy);
+  transition: left 0.2s;
+}
+.dev-switch.on { color: var(--navy); }
+.dev-switch.on .dev-track { background: var(--navy); }
+.dev-switch.on .dev-thumb { left: 18px; background: #fff; }
+
 /* Messages */
 .messages {
   flex: 1;

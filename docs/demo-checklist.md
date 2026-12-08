@@ -21,7 +21,7 @@
 1. `./start.sh` from the project root.
 2. Open the installed Blinky app (or http://localhost:5173 in Chrome's mobile view).
 3. Ask one question to warm up the cache and confirm the OpenAI key works.
-4. For the technical part, open http://localhost:5173/?dev=1 to show each answer's source, tokens and timing.
+4. For the technical part, turn on the **dev** switch in the header (or open http://localhost:5173/?dev=1) to show each answer's source, tokens and timing.
 
 ## If something breaks
 

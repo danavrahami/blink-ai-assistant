@@ -150,6 +150,25 @@ test('developer mode shows the answer source; it is hidden by default', async ({
   await expect(page.locator('.dev-info')).toHaveCount(0)
 })
 
+test('the header switch turns developer mode on and off and remembers it', async ({ page }) => {
+  await mockApi(page, [MARKET_ANSWER])
+  await page.goto('/')
+  await page.locator('.suggestion').nth(2).click()
+  await waitForAnswer(page)
+  const devSwitch = page.getByRole('switch', { name: 'Developer mode' })
+  await expect(devSwitch).toHaveAttribute('aria-checked', 'false')
+  await expect(page.locator('.dev-info')).toHaveCount(0)
+
+  await devSwitch.click()
+  await expect(devSwitch).toHaveAttribute('aria-checked', 'true')
+  await expect(page.locator('.dev-info')).toContainText('guard: pass')
+
+  await page.reload() // an installed app has no address bar, so the switch state must persist
+  await expect(page.locator('.dev-info')).toHaveCount(1)
+  await page.getByRole('switch', { name: 'Developer mode' }).click()
+  await expect(page.locator('.dev-info')).toHaveCount(0)
+})
+
 test('conversation survives a reload; "new chat" clears it', async ({ page }) => {
   await mockApi(page, [HELP_ANSWER])
   await page.goto('/')
