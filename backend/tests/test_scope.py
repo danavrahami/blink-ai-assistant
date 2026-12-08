@@ -2,6 +2,7 @@
 import guard
 import scope
 from agent import OUT_OF_SCOPE_TEXT, _route
+from prompts import LEVELS
 
 
 def test_scope_check_routes_out_of_scope():
@@ -19,4 +20,21 @@ def test_check_fails_open_when_the_api_errors(monkeypatch):
     def broken(**_kwargs):
         raise RuntimeError("network down")
     monkeypatch.setattr(scope.client.responses, "create", broken)
-    assert scope.check([{"role": "user", "content": "מה מזג האוויר?"}]) == ("in_scope", "", (0, 0))
+    assert scope.check([{"role": "user", "content": "מה מזג האוויר?"}]) == ("in_scope", "", "unchanged", (0, 0))
+
+
+def test_check_returns_the_level_signal(monkeypatch):
+    class Response:
+        output_text = '{"verdict": "in_scope", "unrelated": "", "level": "advanced"}'
+        usage = None
+    monkeypatch.setattr(scope.client.responses, "create", lambda **_kwargs: Response())
+    assert scope.check([{"role": "user", "content": "covered call vs protective put?"}]) == (
+        "in_scope", "", "advanced", (0, 0))
+
+
+def test_level_switches_only_on_a_valid_different_signal():
+    assert scope.new_level("beginner", "advanced", LEVELS) == "advanced"
+    assert scope.new_level("advanced", "beginner", LEVELS) == "beginner"
+    assert scope.new_level("advanced", "advanced", LEVELS) is None
+    assert scope.new_level("beginner", "unchanged", LEVELS) is None
+    assert scope.new_level("beginner", "expert", LEVELS) is None

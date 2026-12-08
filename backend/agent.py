@@ -168,8 +168,11 @@ def run_chat(messages: list[dict], level: str = "beginner", device_id: str | Non
         return build_instructions(level) + scope_note
 
     try:
-        verdict, unrelated, used = scope.check(messages)
+        verdict, unrelated, level_signal, used = scope.check(messages)
         tokens_in, tokens_out = tokens_in + used[0], tokens_out + used[1]
+        if changed := scope.new_level(level, level_signal, LEVELS):
+            level = changed  # before the first model call, so the whole answer is written at the new level
+            yield {"type": "level", "level": level, "reason": "detected from the question"}
         if verdict == "mixed":
             scope_note = scope.MIXED_NOTE.format(unrelated=unrelated or "an unrelated topic")
         if verdict == "out_of_scope":

@@ -63,7 +63,7 @@ Open **http://localhost:5173**. For the phone view use Chrome's device toolbar (
 ```mermaid
 flowchart TB
   UI["React + Vite + TypeScript (installable web app)<br/>Hebrew RTL chat · charts · sources · feedback"]
-  S["Scope check (small model call)<br/>unrelated → fixed reply · mixed → note"]
+  S["Scope and level check (small model call)<br/>unrelated → fixed reply · mixed → note · level signal"]
   API["FastAPI · agent loop (OpenAI Responses API)<br/>system prompt = rules + today's date + blink_help.md"]
   G["Runtime guard (code)<br/>advice · credentials · prices · Hebrew · offers"]
   T1["web_search (built in)"]
@@ -78,7 +78,7 @@ flowchart TB
   API --> DB --> ADM
 ```
 
-- **Backend** (`backend/`): `app.py` (API), `agent.py` (agent loop and streaming), `scope.py` (scope check), `prompts.py`, `guard.py`, `monitoring.py` (SQLite log), `admin.py` (dashboard metrics), `tools/` (market data, Blink-site search, time zones), `knowledge/blink_help.md`, `data/snapshot/` (recorded prices for 11 tickers).
+- **Backend** (`backend/`): `app.py` (API), `agent.py` (agent loop and streaming), `scope.py` (scope check and knowledge-level signal), `prompts.py`, `guard.py`, `monitoring.py` (SQLite log), `admin.py` (dashboard metrics), `tools/` (market data, Blink-site search, time zones), `knowledge/blink_help.md`, `data/snapshot/` (recorded prices for 11 tickers).
 - **Frontend** (`frontend/`): `src/App.tsx` (chat), `src/components/` (Markdown with right-to-left number handling, charts, sources and feedback), `src/admin/` (dashboard), `e2e/` (Playwright tests).
 - **Docs** (`docs/`): demo checklist and README images.
 
