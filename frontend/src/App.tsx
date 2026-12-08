@@ -16,6 +16,16 @@ const LEVELS: Level[] = ['beginner', 'intermediate', 'advanced']
 const SIMPLER = 'אפשר להסביר את זה בצורה פשוטה יותר?'
 const MORE_DETAIL = 'אפשר יותר פרטים?'
 const TONES: Tone[] = ['pink', 'green', 'purple']
+// Pixel 9 screen in CSS pixels, for demos on a desktop.
+const PIXEL_9 = { width: 412, height: 923 }
+// Only an installed app window may resize itself; a browser tab ignores resizeTo.
+const IS_APP_WINDOW = typeof window !== 'undefined' && window.matchMedia?.('(display-mode: standalone)').matches
+
+/** Resize the installed app window so its content area is exactly a Pixel 9 screen. */
+function sizeToPixel9() {
+  window.resizeTo(PIXEL_9.width + window.outerWidth - window.innerWidth,
+    PIXEL_9.height + window.outerHeight - window.innerHeight)
+}
 
 /** Card colors in turn: pink, green, purple, then pink again. */
 function nextTone(previous?: Tone): Tone {
@@ -250,6 +260,9 @@ export default function App() {
         </form>
         <p className="disclaimer">
           המידע נועד להסבר בלבד ואינו ייעוץ השקעות. {dev && <span className="dev-flag">dev mode · {level}</span>}
+          {dev && IS_APP_WINDOW && (
+            <button type="button" className="dev-size" onClick={sizeToPixel9}>Pixel 9</button>
+          )}
         </p>
       </footer>
     </div>
