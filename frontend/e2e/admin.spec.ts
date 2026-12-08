@@ -8,7 +8,7 @@ test.use({ ...devices['Desktop Chrome'], channel: 'chrome', viewport: { width: 1
 const STATS = {
   window_days: 7, include_internal: false, generated_at: '2026-12-08T14:00:00+00:00',
   overview: { questions: 42, questions_today: 12, devices: 3, latency_p50_s: 4.3, latency_p95_s: 8.3, error_rate: 0.02,
-    guard_rate: 0.05, thumbs_down_rate: 0.25, rated: 8 },
+    guard_rate: 0.05, thumbs_down_rate: 0.25, rated: 8, open_findings: 3 },
   budget: { budget_usd: 15, spent_usd: 3.1, since: '2026-12-08T11:00:00+00:00', per_day_usd: 0.9,
     projected_runout: '2026-12-21', rates: { input_per_m: 0.75, output_per_m: 4.5, per_search: 0.01 } },
   daily: ['2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08'].map((date, i) => ({
@@ -43,10 +43,10 @@ test('asks for the admin code, rejects a wrong one, then shows every section', a
 
   await page.getByLabel('Admin code').fill('right-code')
   await page.getByRole('button', { name: 'Open dashboard' }).click()
-  for (const title of ['Budget', 'Answer sources', 'Market data', 'Tools', 'Help-file gaps', 'Recent errors']) {
+  for (const title of ['Budget', 'Answer sources', 'Market data', 'Most-asked tickers', 'Unsupported ticker requests', 'Tools']) {
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
   }
-  await expect(page.getByRole('heading', { name: /review queue/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Open findings/ })).toContainText('3')
   const openBlinky = page.getByRole('link', { name: 'Open Blinky' })
   await expect(openBlinky).toHaveAttribute('target', '_blank')
   // The header icon and the Refresh button both reload the data and spin the icon.
@@ -63,7 +63,6 @@ test('asks for the admin code, rejects a wrong one, then shows every section', a
   await expect(page.getByRole('list', { name: 'Unsupported ticker requests' })).toContainText('LUMI')
   // Bars are sorted largest first.
   await expect(page.getByRole('list', { name: 'Answers by source' }).locator('.hbar-label').first()).toHaveText('Help file')
-  await expect(page.getByText('מה זה קרן סל?')).toBeVisible()
 })
 
 test('the include-test-runs toggle and window are sent to the API', async ({ page }) => {
@@ -115,6 +114,48 @@ test('quality tab: evaluation results and judge calibration grades are saved', a
   await page.getByRole('button', { name: 'Agree with all five' }).click()
   await expect.poll(() => posts.length).toBe(2)
   await expect(page).toHaveURL(/#quality$/)
+})
+
+test('review tab: findings get a status and can become evaluation cases', async ({ page }) => {
+  const triage: Record<string, unknown>[] = []
+  const cases: Record<string, unknown>[] = []
+  const finding = {
+    id: 'tool:7', kind: 'tool_error', status: 'open', note: '', eval_case: null as string | null, ts: '2026-12-08T13:25:00+00:00',
+    question: 'איך הלך ה-S&P 500 בשנה האחרונה?', answer: '', route: 'get_market_data', prompt_version: 'v6',
+    detail: 'not_found · {"symbol": "SNP"}',
+  }
+  const statuses = { open: 'Open', fixed: 'Fixed', content: 'Content team', wont_fix: "Won't fix", test: 'Test traffic' }
+  await page.route('**/api/admin/stats**', (route) => route.fulfill({ json: STATS }))
+  await page.route('**/api/admin/review**', (route) => route.fulfill({ json: {
+    statuses, counts: { open: finding.status === 'open' ? 1 : 0, fixed: finding.status === 'fixed' ? 1 : 0, content: 0, wont_fix: 0, test: 0 },
+    items: [finding], added_cases: [],
+  } }))
+  await page.route('**/api/admin/triage', (route) => {
+    const body = route.request().postDataJSON(); triage.push(body); finding.status = body.status; finding.note = body.note ?? ''
+    return route.fulfill({ json: { ok: true } })
+  })
+  await page.route('**/api/admin/eval-case', (route) => {
+    const body = route.request().postDataJSON(); cases.push(body); finding.eval_case = 'review_001'
+    return route.fulfill({ json: { id: 'review_001' } })
+  })
+  await page.goto('/admin#review')
+  await page.getByLabel('Admin code').fill('x')
+  await page.getByRole('button', { name: 'Open dashboard' }).click()
+  await expect(page.getByRole('heading', { name: 'Review', exact: true })).toBeVisible()
+  await expect(page.locator('.finding-q')).toHaveText('איך הלך ה-S&P 500 בשנה האחרונה?')
+
+  await page.getByRole('button', { name: 'Add to evaluation set' }).click()
+  await page.getByLabel('Expected behaviour (for the LLM judge)').fill('Explains the index and reports SPY or VOO with USD and dates.')
+  await page.getByRole('button', { name: 'Add case' }).click()
+  await expect.poll(() => cases.length).toBe(1)
+  expect(cases[0]).toMatchObject({ finding_id: 'tool:7', question: 'איך הלך ה-S&P 500 בשנה האחרונה?' })
+  await expect(page.getByText('In evaluation set: review_001')).toBeVisible()
+
+  await page.getByLabel('Note').fill('index, not a ticker: fixed in v8')
+  await page.getByLabel('Status').selectOption('fixed')
+  await expect.poll(() => triage.length).toBeGreaterThan(0)
+  expect(triage.at(-1)).toMatchObject({ finding_id: 'tool:7', status: 'fixed', note: 'index, not a ticker: fixed in v8' })
+  await expect(page.getByText('Nothing open. Every finding has a decision.')).toBeVisible()
 })
 
 test('@live admin dashboard with the real log', async ({ page }) => {

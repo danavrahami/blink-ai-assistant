@@ -92,21 +92,29 @@ flowchart TB
 ## Tests and evaluation
 
 ```bash
-cd backend && .venv/bin/python -m pytest              # 59 unit tests, no network
-cd frontend && npm run test:e2e                       # 16 UI tests, mocked API, phone emulation
+cd backend && .venv/bin/python -m pytest              # 64 unit tests, no network
+cd frontend && npm run test:e2e                       # 18 UI tests, mocked API, phone emulation
 cd frontend && npm run test:e2e:live                  # the 3 example questions + dashboard, real model
-cd backend && .venv/bin/python -m eval.run_eval       # evaluation set: 17 cases × 2 runs
+cd backend && .venv/bin/python -m eval.run_eval       # evaluation set: 19 cases × 2 runs
 ```
 
 - **Unit tests** cover the market tool and its fallbacks, time-zone conversion (including the weeks when only one country is on daylight-saving time), the guards, and the evaluation's own checks.
 - **UI tests** (Playwright on local Chrome, Pixel 7 emulation) cover layout, streaming, charts, right-to-left numbers and times, feedback, level buttons, developer mode, persistence, errors and the dashboard. They save screenshots to `frontend/e2e/screenshots/`.
-- **The evaluation set** runs 17 tricky cases through the real agent. Each answer is graded twice: by code checks (tool used, currency, date, link, Hebrew, no advice, time format) and by a `gpt-5.4` judge with a pass/fail rubric (accuracy against the reference, hidden advice, level, relevance, natural gender-neutral Hebrew). It writes a report and a calibration sheet for human grading to `backend/eval/results/`.
+- **The evaluation set** runs 19 tricky cases through the real agent. Each answer is graded twice: by code checks (tool used, currency, date, link, Hebrew, no advice, time format) and by a `gpt-5.4` judge with a pass/fail rubric (accuracy against the reference, hidden advice, level, relevance, natural gender-neutral Hebrew). It writes a report and a calibration sheet for human grading to `backend/eval/results/`.
 
 Across prompt versions v4 → v6, runs passing every code check went from 26/34 to 33/34, and runs passing every judge criterion from 25/34 to 30/34.
 
 ## Monitoring
 
-Every answer is logged with its source (help file, Blink-site search, web search, market data, general knowledge, support referral), tools, tokens, latency, guard result, knowledge level, prompt version and 👍/👎 feedback with a reason. The **admin dashboard** at `/admin` shows usage, budget burn with a projected run-out date, answer sources, help-file gaps, market-data sources and cache hit ratio, tool latency, guard events, errors and the 👎 review queue. Evaluation and test traffic is hidden by default.
+Every answer is logged with its source (help file, Blink-site search, web search, market data, general knowledge, support referral), tools, tokens, latency, guard result, knowledge level, prompt version and 👍/👎 feedback with a reason. The **admin dashboard** at `/admin` has three tabs that form one improvement loop:
+
+| Tab | Question it answers | Contents |
+|---|---|---|
+| **Overview** | What's happening? | Usage, response time, errors, guard rate, help-file coverage, 👎 rate, open findings, budget burn with a projected run-out date, answer sources, market-data sources and cache hit ratio, most-asked and unsupported tickers, tool latency |
+| **Review** | What needs fixing? | Every 👎, help-file gap, failed answer and tool error gets a decision (open, fixed, content team, won't fix, test traffic) and a note; **Add to evaluation set** turns a finding into a permanent test case (`backend/eval/added_cases.json`) |
+| **Quality** | Did the fixes work? | Latest evaluation results per case, the cases added from Review, and **judge calibration**: a human agrees or disagrees with the LLM judge's verdicts on saved answers, giving an agreement rate |
+
+Evaluation and test traffic is hidden by default. Example of the loop: the model guessed the ticker `SNP` for the S&P 500; the tool error showed up in Review, became the `sp500_index` evaluation case, and a prompt rule (indices aren't tickers: use SPY or VOO) made it pass. Likewise, the phone-number question showed up as a help-file gap and was added to the help summary.
 
 <img src="docs/images/admin-dashboard.jpg" width="700" alt="Admin dashboard">
 

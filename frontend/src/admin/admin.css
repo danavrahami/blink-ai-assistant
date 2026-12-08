@@ -148,3 +148,30 @@
 .cal-foot { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .cal-foot input { flex: 1; min-width: 200px; font: inherit; border: 1px solid var(--a-line); border-radius: 8px; padding: 6px 10px; }
 @media (max-width: 760px) { .cal-row { grid-template-columns: 1fr auto; } .cal-row .small { grid-column: 1 / -1; } }
+
+/* Open-findings tile links to Review */
+.tile-link { text-align: left; border: 0; border-top: 4px solid var(--a-green); cursor: pointer; font: inherit; }
+.tile-link.warn { border-top-color: var(--a-yellow); }
+.tile-link:hover { box-shadow: 0 0 0 2px var(--a-yellow); }
+
+/* Review tab */
+.review-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-top: 14px; }
+.seg { display: inline-flex; border: 1px solid var(--a-line); border-radius: 999px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; padding: 6px 14px; }
+.seg button[aria-selected="true"] { background: var(--a-yellow); font-weight: 600; }
+.finding { border: 1px solid var(--a-line); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
+.finding.is-open { border-left: 4px solid var(--a-yellow); }
+.finding-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.kind { font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 999px; background: var(--a-bg); }
+.kind-thumbs_down { background: #fde3e8; }
+.kind-help_gap { background: #dcf2e8; }
+.kind-error, .kind-tool_error { background: #fff1c2; }
+.finding-q { text-align: right; font-weight: 600; font-size: 15px; margin: 10px 0 6px; }
+.finding-a { text-align: right; white-space: pre-wrap; background: var(--a-bg); border-radius: 10px; padding: 8px 12px; font-size: 13.5px; line-height: 1.55; max-height: 120px; overflow: auto; color: var(--a-muted); unicode-bidi: plaintext; }
+.finding-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; }
+.finding-actions label { display: flex; gap: 6px; align-items: center; }
+.finding-actions input { flex: 1; min-width: 220px; font: inherit; border: 1px solid var(--a-line); border-radius: 8px; padding: 6px 10px; }
+.chip.ok { background: #dcf2e8; }
+.add-case { display: grid; gap: 6px; margin-top: 10px; padding: 12px; background: var(--a-bg); border-radius: 10px; }
+.add-case input, .add-case textarea { font: inherit; border: 1px solid var(--a-line); border-radius: 8px; padding: 6px 10px; }
+.admin button.primary { background: var(--a-yellow); border-color: var(--a-yellow); font-weight: 600; }

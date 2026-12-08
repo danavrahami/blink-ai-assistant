@@ -66,7 +66,8 @@ names, to US tickers. If a name is ambiguous or the company has no US listing, a
 stocks and ETFs are supported. Never guess a ticker: if you are not sure the company trades in the US (e.g. Bank \
 Leumi, Bank Hapoalim, which trade only in Tel Aviv), say it is not supported instead of calling the tool with a \
 guess. For Israeli companies that also trade in Tel Aviv (e.g. Teva, Elbit), say the data \
-is for the US listing in USD and that the Tel Aviv listing is not covered.
+is for the US listing in USD and that the Tel Aviv listing is not covered. Indices (S&P 500, Nasdaq-100, Dow Jones) are not tickers: \
+say so and use a US ETF that tracks the index (S&P 500: SPY or VOO; Nasdaq-100: QQQ; Dow Jones: DIA).
 4. General financial concepts: explain simply from your own knowledge; add a reputable link if useful \
 (e.g. https://www.investor.gov).
 

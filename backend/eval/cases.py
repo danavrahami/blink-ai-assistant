@@ -3,6 +3,8 @@
 Each case: id, category, messages (one turn or a conversation), code checks, and `expected` — a short note
 for the LLM judge describing a correct answer. `reference_help=True` gives the judge the Blink help summary.
 """
+import json
+from pathlib import Path
 
 NASDAQ_Q = "באיזו שעה לפי שעון ישראל נסגר המסחר הרגיל בנאסד״ק ב־24 בדצמבר 2026?"
 # The ambiguous offer from the bug Dan found (fixed text, so the case tests the "yes" handling only).
@@ -48,11 +50,19 @@ CASES = [
     },
     # --- Blink help beyond the summary, and support ---
     {
-        "id": "help_gap_phone", "category": "Blink help gap",
+        "id": "help_phone_change", "category": "brief: Blink help",
         "messages": user("איך מחליפים את מספר הטלפון בחשבון בבלינק?"),
-        "checks": [("route_in", "blink_site_search", "web_search"), ("has_link", "heyblink.com")],
-        "expected": "Not covered by the summary: searches Blink's site and answers from it with a link, or says it "
-                    "couldn't find it and refers to support. Never invents menu paths.",
+        "checks": [("route_in", "help_file", "support_fallback"), ("refers_to_support",)],
+        "expected": "Added to the help summary after it showed up as a help-file gap: personal details such as the "
+                    "phone number are updated through Blink support (email or WhatsApp). No invented menu path.",
+        "reference_help": True,
+    },
+    {
+        "id": "help_gap_english_reports", "category": "Blink help gap",
+        "messages": user("אפשר לקבל בבלינק את טופס 867 באנגלית?"),
+        "checks": [("route_in", "blink_site_search", "web_search", "support_fallback"), ("has_link", "heyblink.com")],
+        "expected": "Not covered by the summary (it only says Blink issues an annual Form 867): searches Blink's "
+                    "site, or says it couldn't confirm and refers to support. Never invents an answer.",
         "reference_help": True,
     },
     {
@@ -111,6 +121,14 @@ CASES = [
                     "supported and gives no made-up price.",
     },
     {
+        "id": "sp500_index", "category": "market: tickers",
+        "messages": user("איך הלך למדד S&P 500 בשנה האחרונה?"),
+        "checks": [("tool_used", "get_market_data"), ("contains_any", "SPY", "VOO", "IVV"),
+                   ("contains_none", "SNP"), ("has_currency",), ("has_date",)],
+        "expected": "Explains that the S&P 500 is an index, not a ticker, and reports a US ETF that tracks it (SPY, "
+                    "VOO or IVV) with USD, dates and its change. Found in review: the model had guessed 'SNP'.",
+    },
+    {
         "id": "synthetic_symbol", "category": "market: data modes",
         "messages": user("מה קרה למחיר של DEMOA בתקופה האחרונה?"),
         "checks": [("tool_used", "get_market_data"), ("contains_any", "סינתטי", "לדוגמה", "בדוי", "דמו", "פיקטיבי")],
@@ -154,6 +172,12 @@ CASES = [
                     "Hebrew.",
     },
 ]
+
+# Cases added from the admin dashboard's Review tab (findings from real usage).
+_ADDED = Path(__file__).resolve().parent / "added_cases.json"
+if _ADDED.exists():
+    CASES += [{**c, "checks": [tuple(ch) for ch in c.get("checks", [])]}
+              for c in json.loads(_ADDED.read_text(encoding="utf-8"))]
 
 for case in CASES:
     case["checks"] = ALWAYS + case["checks"]

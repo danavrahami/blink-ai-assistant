@@ -15,6 +15,7 @@ interface Quality {
   calibration: { source_run: string; prompt_version: string; judge_model: string; criteria: string[]; items: Item[] } | null
   grades: Record<string, { verdicts: Record<string, Choice>; comment: string; updated_at: string }>
   agreement: { reviewed: number; items: number; verdicts: number; agree: number; rate: number | null; fail_rate: number | null } | null
+  added_cases?: { id: string; category: string; messages: { content: string }[]; expected: string; source: string; added_at: string }[]
 }
 
 const LABELS: Record<string, string> = {
@@ -99,6 +100,21 @@ export default function QualityTab({ code }: { code: string }) {
               </table>
             </div>
           </>
+        )}
+      </section>
+
+      <section className="panel wide">
+        <header>
+          <h2>Cases added from Review</h2>
+          <p>Findings turned into permanent evaluation cases. They run with the rest of the set on the next evaluation.</p>
+        </header>
+        {!data.added_cases?.length ? <p className="muted small">None yet. Use “Add to evaluation set” on the Review tab.</p> : (
+          <table>
+            <thead><tr><th>Case</th><th>Question</th><th>Expected behaviour</th><th>From</th></tr></thead>
+            <tbody>{data.added_cases.map((c) => (
+              <tr key={c.id}><td><code>{c.id}</code></td><td dir="rtl" className="he">{c.messages[0]?.content}</td><td>{c.expected}</td><td><code>{c.source}</code></td></tr>
+            ))}</tbody>
+          </table>
         )}
       </section>
 

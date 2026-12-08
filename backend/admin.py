@@ -204,5 +204,7 @@ def quality() -> dict:
         agreement = {"reviewed": reviewed, "items": len(calibration["items"]), "verdicts": total,
                      "agree": agree, "rate": agree / total if total else None,
                      "fail_rate": fail_agree / fail_total if fail_total else None}
+    added = json.loads((BASE_DIR / "eval" / "added_cases.json").read_text(encoding="utf-8")) \
+        if (BASE_DIR / "eval" / "added_cases.json").exists() else []
     return {"evaluation": _latest_eval_summary(), "calibration": calibration, "grades": grades,
-            "agreement": agreement}
+            "agreement": agreement, "added_cases": added}

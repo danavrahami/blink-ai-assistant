@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 import admin
 import monitoring
+import review
 from agent import run_chat
 from config import settings
 
@@ -79,7 +80,42 @@ class CalibrationRequest(BaseModel):
 @app.get("/api/admin/stats")
 def admin_stats(days: int = 7, include_internal: bool = False, x_admin_code: str = Header(default="")):
     _check_admin(x_admin_code)
-    return admin.stats(days=max(1, min(days, 90)), include_internal=include_internal)
+    data = admin.stats(days=max(1, min(days, 90)), include_internal=include_internal)
+    data["overview"]["open_findings"] = review.open_count(days=30, include_internal=include_internal)
+    return data
+
+
+class TriageRequest(BaseModel):
+    finding_id: str = Field(max_length=80)
+    kind: Literal["thumbs_down", "help_gap", "error", "tool_error"]
+    status: Literal["open", "fixed", "content", "wont_fix", "test"]
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class EvalCaseRequest(BaseModel):
+    finding_id: str = Field(max_length=80)
+    question: str = Field(min_length=1, max_length=2000)
+    expected: str = Field(min_length=5, max_length=2000)
+    category: str = Field(default="finding", max_length=60)
+
+
+@app.get("/api/admin/review")
+def admin_review(days: int = 30, include_internal: bool = False, x_admin_code: str = Header(default="")):
+    _check_admin(x_admin_code)
+    return review.findings(days=max(1, min(days, 90)), include_internal=include_internal)
+
+
+@app.post("/api/admin/triage")
+def admin_triage(req: TriageRequest, x_admin_code: str = Header(default="")):
+    _check_admin(x_admin_code)
+    review.save_triage(req.finding_id, req.kind, req.status, req.note)
+    return {"ok": True}
+
+
+@app.post("/api/admin/eval-case")
+def admin_eval_case(req: EvalCaseRequest, x_admin_code: str = Header(default="")):
+    _check_admin(x_admin_code)
+    return review.add_eval_case(req.finding_id, req.question, req.expected, req.category)
 
 
 @app.get("/api/admin/quality")

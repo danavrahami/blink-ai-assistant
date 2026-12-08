@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import './admin.css'
 import QualityTab from './QualityTab'
+import ReviewTab from './ReviewTab'
 
 // Shapes returned by GET /api/admin/stats (backend/admin.py).
 interface Brief {
@@ -12,6 +13,7 @@ interface Stats {
   overview: {
     questions: number; questions_today: number; devices: number; latency_p50_s: number | null
     latency_p95_s: number | null; error_rate: number; guard_rate: number; thumbs_down_rate: number | null; rated: number
+    open_findings?: number
   }
   budget: {
     budget_usd: number; spent_usd: number; since: string | null; per_day_usd: number; projected_runout: string | null
@@ -46,12 +48,11 @@ const MODE_COLORS: Record<string, string> = {
   failed: 'var(--a-red)',
 }
 const CODE_KEY = 'blinky.admin.code'
+type Tab = 'overview' | 'review' | 'quality'
 
 const pct = (v: number | null | undefined, digits = 0) => (v == null ? '—' : `${(v * 100).toFixed(digits)}%`)
 const usd = (v: number) => `$${v.toFixed(2)}`
 const time = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
-// Answer excerpts are shown as plain text: drop Markdown emphasis, headings and link targets.
-const plain = (md: string) => md.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|__|`|^#+\s*/gm, '')
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 
 function Tile({ label, value, note, tone }: { label: string; value: string; note?: string; tone?: 'warn' | 'bad' }) {
@@ -159,30 +160,6 @@ function ToolTimes({ tools }: { tools: Stats['tools'] }) {
   )
 }
 
-function Queue({ rows, empty, showReason }: { rows: Brief[]; empty: string; showReason?: boolean }) {
-  if (!rows.length) return <p className="muted">{empty}</p>
-  return (
-    <div className="table-scroll">
-      <table>
-        <thead><tr><th>When</th><th>Question</th><th>Answer</th><th>Source</th>{showReason ? <th>Reason</th> : <th>Error</th>}</tr></thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.id}>
-              <td className="nowrap">{time(r.ts)}</td>
-              <td dir="auto" className="he">{r.question}</td>
-              <td dir="auto" className="he excerpt">{plain(r.answer) || '—'}</td>
-              <td><span className="chip">{r.route}</span><div className="muted small">{r.prompt_version}</div></td>
-              {showReason
-                ? <td dir="auto">{r.feedback_reason ?? '—'}{r.feedback_comment && <div className="muted small">“{r.feedback_comment}”</div>}</td>
-                : <td className="small">{r.error}</td>}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
-}
-
 export default function AdminPage() {
   const [code, setCode] = useState(() => { try { return sessionStorage.getItem(CODE_KEY) || '' } catch { return '' } })
   const [draft, setDraft] = useState('')
@@ -192,12 +169,12 @@ export default function AdminPage() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [spinning, setSpinning] = useState(false)
-  const [tab, setTab] = useState<'overview' | 'quality'>(() => (location.hash === '#quality' ? 'quality' : 'overview'))
+  const [tab, setTab] = useState<Tab>(() => (location.hash === '#quality' ? 'quality' : location.hash === '#review' ? 'review' : 'overview'))
   const [qualityKey, setQualityKey] = useState(0)
   const refresh = () => { setSpinning(true); void load(code); setQualityKey((k) => k + 1) }
-  const switchTab = (next: 'overview' | 'quality') => {
+  const switchTab = (next: Tab) => {
     setTab(next)
-    try { history.replaceState(null, '', next === 'quality' ? '#quality' : location.pathname) } catch { /* ignore */ }
+    try { history.replaceState(null, '', next === 'overview' ? location.pathname : `#${next}`) } catch { /* ignore */ }
   }
 
   const load = useCallback(async (adminCode: string) => {
@@ -269,13 +246,14 @@ export default function AdminPage() {
       </header>
 
       <nav className="admin-tabs" role="tablist" aria-label="Dashboard sections">
-        {(['overview', 'quality'] as const).map((t) => (
+        {(['overview', 'review', 'quality'] as const).map((t) => (
           <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => switchTab(t)}>
-            {t === 'overview' ? 'Overview' : 'Quality'}
+            {t === 'overview' ? 'Overview' : t === 'review' ? `Review${o?.open_findings ? ` (${o.open_findings})` : ''}` : 'Quality'}
           </button>
         ))}
       </nav>
 
+      {tab === 'review' && <ReviewTab key={qualityKey} code={code} onCountsChange={() => void load(code)} />}
       {tab === 'quality' && <QualityTab key={qualityKey} code={code} />}
 
       {tab === 'overview' && error && <p className="error-text banner">{error}</p>}
@@ -290,6 +268,11 @@ export default function AdminPage() {
             <Tile label="Guard stepped in" value={pct(o.guard_rate, 1)} note="regenerated or patched" tone={o.guard_rate > 0.1 ? 'warn' : undefined} />
             <Tile label="Help-file coverage" value={pct(stats.help_coverage)} note="Blink questions answered from the file" />
             <Tile label="👎 rate" value={pct(o.thumbs_down_rate)} note={`${o.rated} rated answers`} tone={(o.thumbs_down_rate ?? 0) > 0.3 ? 'warn' : undefined} />
+            <button type="button" className={`tile tile-link ${o.open_findings ? 'warn' : ''}`} onClick={() => switchTab('review')}>
+              <div className="tile-label">Open findings</div>
+              <div className="tile-value">{o.open_findings ?? 0}</div>
+              <div className="tile-note">👎, help-file gaps, errors → Review</div>
+            </button>
           </div>
 
           <Panel title="Budget" note="Spend against the OpenAI key's budget, all traffic">
@@ -320,24 +303,6 @@ export default function AdminPage() {
                 <h3>Guard events</h3>
                 <ul className="plain">{stats.guard_events.map(([k, n]) => <li key={k}><b>{n}×</b> {k}</li>)}</ul>
               </>
-            )}
-          </Panel>
-          <Panel title="Help-file gaps" note="Questions that needed a search of Blink's site: candidates for the help content" wide>
-            {stats.help_gaps.length
-              ? <table><thead><tr><th>Question</th><th>Times asked</th></tr></thead><tbody>{stats.help_gaps.map((g) => <tr key={g.question}><td dir="auto" className="he">{g.question}</td><td>{g.count}</td></tr>)}</tbody></table>
-              : <p className="muted">No gaps in this window.</p>}
-          </Panel>
-          <Panel title={`👎 review queue (${stats.feedback.down})`} note={`Reasons: ${Object.entries(stats.feedback.reasons).map(([k, v]) => `${k} ${v}`).join(' · ') || 'none yet'} · 👍 ${stats.feedback.up}`} wide>
-            <Queue rows={stats.feedback.queue} empty="No thumbs-down in this window." showReason />
-          </Panel>
-          <Panel title="Recent errors" note="Failed answers and failed tool calls" wide>
-            <Queue rows={stats.errors} empty="No failed answers in this window." />
-            {stats.tool_errors.length > 0 && (
-              <div className="table-scroll">
-                <table><thead><tr><th>When</th><th>Tool</th><th>Arguments</th><th>Error</th></tr></thead>
-                  <tbody>{stats.tool_errors.map((t, i) => <tr key={i}><td className="nowrap">{time(t.ts)}</td><td><code>{t.tool}</code></td><td><code>{t.args}</code></td><td>{t.error}</td></tr>)}</tbody>
-                </table>
-              </div>
             )}
           </Panel>
           <p className="muted small wide">Updated {time(stats.generated_at)} · last {stats.window_days} days{stats.include_internal ? ' · including evaluation and test runs' : ''}</p>
