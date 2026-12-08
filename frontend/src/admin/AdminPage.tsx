@@ -243,13 +243,14 @@ export default function AdminPage() {
   }, [days, internal])
 
   useEffect(() => { void load(code) }, [code, load])
+  useEffect(() => { document.title = 'Blinky Admin' }, [])
 
   if (!code) {
     return (
       <div className="admin" dir="ltr" lang="en">
         <form className="login" onSubmit={(e) => { e.preventDefault(); setCode(draft.trim()) }}>
           <img src="/icon-192.png" alt="" width={48} height={48} />
-          <h1>Blinky admin</h1>
+          <h1>Blinky Admin</h1>
           <label htmlFor="admin-code">Admin code</label>
           <input id="admin-code" type="password" value={draft} onChange={(e) => setDraft(e.target.value)} autoFocus />
           <button type="submit" disabled={!draft.trim()}>Open dashboard</button>
@@ -264,7 +265,7 @@ export default function AdminPage() {
   return (
     <div className="admin" dir="ltr" lang="en">
       <header className="admin-top">
-        <div className="brand"><img src="/icon-192.png" alt="" width={32} height={32} /><h1>Blinky admin</h1></div>
+        <div className="brand"><img src="/icon-192.png" alt="" width={32} height={32} /><h1>Blinky Admin</h1></div>
         <div className="controls">
           <label>Window
             <select id="admin-days" value={days} onChange={(e) => setDays(Number(e.target.value))}>
