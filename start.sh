@@ -19,7 +19,9 @@ fi
 cleanup() { kill 0 2>/dev/null || true; }
 trap cleanup EXIT INT TERM
 
-(cd "$ROOT/backend" && .venv/bin/uvicorn app:app --port 8000 --log-level warning) &
+# --reload restarts the API when a backend .py file is saved (the web app reloads on its own).
+(cd "$ROOT/backend" && .venv/bin/uvicorn app:app --port 8000 --log-level warning \
+  --reload --reload-dir . --reload-exclude '.venv/*') &
 (cd "$ROOT/frontend" && npm run dev -- --host) &
 
 echo
