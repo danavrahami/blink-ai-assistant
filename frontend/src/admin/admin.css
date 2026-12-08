@@ -110,3 +110,11 @@
 .admin td { padding: 8px; border-bottom: 1px solid var(--a-line); vertical-align: top; }
 .admin td.he { font-size: 13.5px; }
 .admin td.excerpt { max-width: 420px; color: var(--a-muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Horizontal bar charts */
+.hbars { display: grid; gap: 10px; }
+.hbar-row { display: grid; grid-template-columns: minmax(120px, 34%) 1fr 90px; gap: 12px; align-items: center; }
+.hbar-label { font-size: 13.5px; min-width: 0; overflow-wrap: anywhere; }
+.hbar-track { height: 14px; background: var(--a-bg); border-radius: 999px; overflow: hidden; }
+.hbar-fill { height: 100%; border-radius: 999px; min-width: 3px; }
+.hbar-value { font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }

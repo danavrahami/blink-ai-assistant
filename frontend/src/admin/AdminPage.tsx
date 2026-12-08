@@ -100,66 +100,37 @@ function Budget({ b, daily }: { b: Stats['budget']; daily: Stats['daily'] }) {
   )
 }
 
-function RouteMix({ s }: { s: Stats }) {
-  const total = Object.values(s.routes).reduce((a, b) => a + b, 0) || 1
-  const max = Math.max(...s.daily.map((d) => d.questions), 1)
+interface BarItem { key: string; label: string; value: number; color?: string; note?: string }
+
+/** Horizontal bars, sorted largest first, with the count and share at the end of each bar. */
+function HBars({ items, total, empty = 'No data in this window.', label }: {
+  items: BarItem[]; total?: number; empty?: string; label: string
+}) {
+  const rows = [...items].filter((i) => i.value > 0).sort((a, b) => b.value - a.value)
+  if (!rows.length) return <p className="muted small">{empty}</p>
+  const max = rows[0].value
+  const sum = total ?? rows.reduce((a, r) => a + r.value, 0)
   return (
-    <>
-      <div className="stack" role="img" aria-label="Answers by source">
-        {ROUTES.filter(([k]) => s.routes[k]).map(([k, label, color]) => (
-          <div key={k} style={{ width: `${(s.routes[k] / total) * 100}%`, background: color }} title={`${label}: ${s.routes[k]}`} />
-        ))}
-      </div>
-      <ul className="legend">
-        {ROUTES.filter(([k]) => s.routes[k]).map(([k, label, color]) => (
-          <li key={k}><i style={{ background: color }} />{label} <b>{s.routes[k]}</b> <span className="muted">{pct(s.routes[k] / total)}</span></li>
-        ))}
-      </ul>
-      <div className="bars stacked" aria-label="Answers per day by source">
-        {s.daily.map((d) => (
-          <div key={d.date} className="bar-col" title={`${day(d.date)}: ${d.questions} answers`}>
-            <div className="bar-stack" style={{ height: `${(d.questions / max) * 100}%` }}>
-              {ROUTES.filter(([k]) => d.routes[k]).map(([k, , color]) => (
-                <div key={k} style={{ flex: d.routes[k], background: color }} />
-              ))}
-            </div>
-            <span>{day(d.date).split(' ')[0]}</span>
+    <div className="hbars" role="list" aria-label={label}>
+      {rows.map((r) => (
+        <div key={r.key} className="hbar-row" role="listitem">
+          <div className="hbar-label">{r.label}{r.note && <span className="muted small"> · {r.note}</span>}</div>
+          <div className="hbar-track">
+            <div className="hbar-fill" style={{ width: `${(r.value / max) * 100}%`, background: r.color ?? 'var(--a-blue)' }} />
           </div>
-        ))}
-      </div>
-    </>
+          <div className="hbar-value"><b>{r.value}</b> <span className="muted">{pct(r.value / sum)}</span></div>
+        </div>
+      ))}
+    </div>
   )
 }
 
-function Donut({ modes, ratio }: { modes: Record<string, number>; ratio: number | null }) {
-  const entries = Object.entries(modes)
-  const total = entries.reduce((a, [, n]) => a + n, 0)
-  let angle = 0
-  const r = 52
-  const c = 2 * Math.PI * r
-  return (
-    <div className="donut-wrap">
-      <svg viewBox="0 0 140 140" className="donut" role="img" aria-label="Market data sources">
-        <circle cx="70" cy="70" r={r} fill="none" stroke="var(--a-line)" strokeWidth="18" />
-        {total > 0 && entries.map(([mode, n]) => {
-          const len = (n / total) * c
-          const el = (
-            <circle key={mode} cx="70" cy="70" r={r} fill="none" stroke={MODE_COLORS[mode] ?? 'var(--a-grey)'} strokeWidth="18"
-              strokeDasharray={`${len} ${c - len}`} strokeDashoffset={-angle} transform="rotate(-90 70 70)" />
-          )
-          angle += len
-          return el
-        })}
-        <text x="70" y="66" textAnchor="middle" className="donut-big">{pct(ratio)}</text>
-        <text x="70" y="84" textAnchor="middle" className="donut-small">cache hits</text>
-      </svg>
-      <ul className="legend column">
-        {entries.map(([mode, n]) => (
-          <li key={mode}><i style={{ background: MODE_COLORS[mode] ?? 'var(--a-grey)' }} />{mode} <b>{n}</b></li>
-        ))}
-      </ul>
-    </div>
-  )
+const MODE_LABELS: Record<string, [string, string]> = {
+  live: ['Live', 'fetched from Yahoo now'],
+  cache: ['Cache', 'reused within 10 min'],
+  snapshot: ['Snapshot', 'recorded backup, Yahoo failed'],
+  synthetic: ['Synthetic', 'test tickers'],
+  failed: ['Failed', 'unknown or unsupported ticker'],
 }
 
 function ToolTimes({ tools }: { tools: Stats['tools'] }) {
@@ -296,14 +267,22 @@ export default function AdminPage() {
             <Budget b={stats.budget} daily={stats.daily} />
           </Panel>
           <Panel title="Answer sources" note="Where each answer came from, worked out in code per answer">
-            <RouteMix s={stats} />
+            <HBars label="Answers by source" items={ROUTES.map(([k, label, color]) => ({ key: k, label, value: stats.routes[k] ?? 0, color }))} />
           </Panel>
-          <Panel title="Market data" note="Where prices came from, and the most-asked tickers">
-            <Donut modes={stats.market.modes} ratio={stats.market.cache_hit_ratio} />
-            <div className="ticker-lists">
-              <div><h3>Top tickers</h3>{stats.market.top_tickers.map((t) => <span key={t.symbol} className="chip">{t.symbol} <b>{t.count}</b></span>)}</div>
-              <div><h3>Unsupported requests</h3>{stats.market.unsupported.length ? stats.market.unsupported.map((t) => <span key={t.symbol} className="chip bad">{t.symbol} <b>{t.count}</b></span>) : <span className="muted small">None</span>}</div>
-            </div>
+          <Panel title="Market data" note="Where each price lookup got its data">
+            <HBars label="Market data by source" items={Object.entries(stats.market.modes).map(([mode, n]) => ({
+              key: mode, label: MODE_LABELS[mode]?.[0] ?? mode, note: MODE_LABELS[mode]?.[1], value: n,
+              color: MODE_COLORS[mode] ?? 'var(--a-grey)',
+            }))} />
+            <p className="muted small" style={{ marginTop: 12 }}>
+              Cache hit ratio <b>{pct(stats.market.cache_hit_ratio)}</b>: successful lookups served from the cache instead of Yahoo.
+            </p>
+          </Panel>
+          <Panel title="Most-asked tickers" note="Successful price lookups per ticker">
+            <HBars label="Most-asked tickers" items={stats.market.top_tickers.map((t) => ({ key: t.symbol, label: t.symbol, value: t.count, color: 'var(--a-yellow)' }))} />
+          </Panel>
+          <Panel title="Unsupported ticker requests" note="Lookups that returned no data: non-US listings, typos, guessed tickers">
+            <HBars label="Unsupported ticker requests" empty="None in this window." items={stats.market.unsupported.map((t) => ({ key: t.symbol, label: t.symbol, value: t.count, color: 'var(--a-red)' }))} />
           </Panel>
           <Panel title="Tools" note="Calls, success rate and response time">
             <ToolTimes tools={stats.tools} />

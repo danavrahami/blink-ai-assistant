@@ -47,7 +47,9 @@ test('asks for the admin code, rejects a wrong one, then shows every section', a
   await expect(page.getByRole('heading', { name: /review queue/ })).toBeVisible()
   await expect(page.locator('.tile-value').first()).toHaveText('42')
   await expect(page.getByText('88%')).toBeVisible() // help-file coverage
-  await expect(page.locator('.chip.bad')).toContainText('LUMI')
+  await expect(page.getByRole('list', { name: 'Unsupported ticker requests' })).toContainText('LUMI')
+  // Bars are sorted largest first.
+  await expect(page.getByRole('list', { name: 'Answers by source' }).locator('.hbar-label').first()).toHaveText('Help file')
   await expect(page.getByText('מה זה קרן סל?')).toBeVisible()
 })
 
