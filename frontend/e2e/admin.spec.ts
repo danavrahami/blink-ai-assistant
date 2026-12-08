@@ -8,7 +8,8 @@ test.use({ ...devices['Desktop Chrome'], channel: 'chrome', viewport: { width: 1
 const STATS = {
   window_days: 7, include_internal: false, generated_at: '2026-12-08T14:00:00+00:00',
   overview: { questions: 42, questions_today: 12, devices: 3, latency_p50_s: 4.3, latency_p95_s: 8.3, error_rate: 0.02,
-    guard_rate: 0.05, thumbs_down_rate: 0.25, rated: 8, open_findings: 3 },
+    guard_rate: 0.05, thumbs_down_rate: 0.25, rated: 8, open_findings: 3,
+    quality: { judge_pass: 30, runs: 34, prompt_version: 'v6', agreement: null } },
   budget: { budget_usd: 15, spent_usd: 3.1, since: '2026-12-08T11:00:00+00:00', per_day_usd: 0.9,
     projected_runout: '2026-12-21', rates: { input_per_m: 0.75, output_per_m: 4.5, per_search: 0.01 } },
   daily: ['2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08'].map((date, i) => ({
@@ -47,6 +48,12 @@ test('asks for the admin code, rejects a wrong one, then shows every section', a
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
   }
   await expect(page.getByRole('button', { name: /Open findings/ })).toContainText('3')
+  const qualityTile = page.getByRole('button', { name: /^Quality/ })
+  await expect(qualityTile).toContainText('88%')
+  await expect(qualityTile).toContainText('30/34 evaluation runs pass')
+  await qualityTile.click()
+  await expect(page).toHaveURL(/#quality$/)
+  await page.getByRole('tab', { name: 'Overview' }).click()
   const openBlinky = page.getByRole('link', { name: 'Open Blinky' })
   await expect(openBlinky).toHaveAttribute('target', '_blank')
   // The header icon and the Refresh button both reload the data and spin the icon.
@@ -58,7 +65,7 @@ test('asks for the admin code, rejects a wrong one, then shows every section', a
   await page.getByRole('button', { name: 'Refresh dashboard (Blinky icon)' }).click()
   await expect.poll(() => refreshes).toBeGreaterThan(afterButton)
   await expect(page.locator('.tile-value').first()).toHaveText('42')
-  await expect(page.getByText('88%')).toBeVisible() // help-file coverage
+  await expect(page.locator('.tile').filter({ hasText: 'Help-file coverage' })).toContainText('88%')
   await expect(page.locator('.bar-col span').last()).toHaveText('8 Dec') // cost chart shows dates
   await expect(page.getByRole('list', { name: 'Unsupported ticker requests' })).toContainText('LUMI')
   // Bars are sorted largest first.

@@ -14,6 +14,7 @@ interface Stats {
     questions: number; questions_today: number; devices: number; latency_p50_s: number | null
     latency_p95_s: number | null; error_rate: number; guard_rate: number; thumbs_down_rate: number | null; rated: number
     open_findings?: number
+    quality?: { judge_pass: number | null; runs: number | null; prompt_version: string | null; agreement: number | null }
   }
   budget: {
     budget_usd: number; spent_usd: number; since: string | null; per_day_usd: number; projected_runout: string | null
@@ -272,6 +273,14 @@ export default function AdminPage() {
               <div className="tile-label">Open findings</div>
               <div className="tile-value">{o.open_findings ?? 0}</div>
               <div className="tile-note">👎, help-file gaps, errors → Review</div>
+            </button>
+            <button type="button" className="tile tile-link" onClick={() => switchTab('quality')}>
+              <div className="tile-label">Quality</div>
+              <div className="tile-value">{o.quality?.runs ? pct((o.quality.judge_pass ?? 0) / o.quality.runs) : '—'}</div>
+              <div className="tile-note">
+                {o.quality?.runs ? `${o.quality.judge_pass}/${o.quality.runs} evaluation runs pass · prompt ${o.quality.prompt_version}` : 'No evaluation run yet'}
+                {o.quality?.agreement != null ? ` · judge agreement ${pct(o.quality.agreement)}` : ''} → Quality
+              </div>
             </button>
           </div>
 

@@ -82,6 +82,13 @@ def admin_stats(days: int = 7, include_internal: bool = False, x_admin_code: str
     _check_admin(x_admin_code)
     data = admin.stats(days=max(1, min(days, 90)), include_internal=include_internal)
     data["overview"]["open_findings"] = review.open_count(days=30, include_internal=include_internal)
+    q = admin.quality()
+    ev = q["evaluation"]
+    data["overview"]["quality"] = {
+        "judge_pass": ev["judge_pass"] if ev else None, "runs": ev["runs"] if ev else None,
+        "prompt_version": ev["prompt_version"] if ev else None,
+        "agreement": q["agreement"]["rate"] if q["agreement"] else None,
+    }
     return data
 
 
