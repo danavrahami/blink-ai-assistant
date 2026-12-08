@@ -80,7 +80,29 @@ flowchart TB
 
 - **Backend** (`backend/`): `app.py` (API), `agent.py` (agent loop and streaming), `scope.py` (scope check and knowledge-level signal), `prompts.py`, `guard.py`, `monitoring.py` (SQLite log), `admin.py` (dashboard metrics), `tools/` (market data, Blink-site search, time zones), `knowledge/blink_help.md`, `data/snapshot/` (recorded prices for 11 tickers).
 - **Frontend** (`frontend/`): `src/App.tsx` (chat), `src/components/` (Markdown with right-to-left number handling, charts, sources and feedback), `src/admin/` (dashboard), `e2e/` (Playwright tests).
-- **Docs** (`docs/`): demo checklist and README images.
+- **Docs** (`docs/`): README images.
+
+### How one question flows
+
+```mermaid
+flowchart LR
+  Q["<b>Question</b><br/>Hebrew chat"]
+  S["<b>Scope + level check</b><br/>gpt-5.4-mini · no reasoning"]
+  A["<b>Agent loop</b><br/>gpt-5.4-mini · up to 5 rounds"]
+  G["<b>Runtime guard</b><br/>checks in code"]
+  R["<b>Answer</b><br/>streamed · sources · charts"]
+  F["<b>Fixed redirect</b>"]
+  T["<b>Tools</b><br/>web_search · search_blink_site<br/>get_market_data · convert_time<br/>set_user_level"]
+  Q --> S --> A --> G --> R
+  S -- unrelated --> F --> R
+  A -- call --> T
+  T -- result --> A
+  G -. regenerate .-> A
+  classDef core fill:#e8f0fe,stroke:#2563eb,stroke-width:2px,color:#0b1220
+  class A,G core
+```
+
+Every step is logged to SQLite and shown on the `/admin` dashboard. The LLM judge (gpt-5.4) is not on this path: it runs only in the offline evaluation.
 
 ### Key decisions
 
