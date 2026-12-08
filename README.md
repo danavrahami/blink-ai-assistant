@@ -93,7 +93,7 @@ flowchart TB
 
 ```bash
 cd backend && .venv/bin/python -m pytest              # 59 unit tests, no network
-cd frontend && npm run test:e2e                       # 14 UI tests, mocked API, phone emulation
+cd frontend && npm run test:e2e                       # 16 UI tests, mocked API, phone emulation
 cd frontend && npm run test:e2e:live                  # the 3 example questions + dashboard, real model
 cd backend && .venv/bin/python -m eval.run_eval       # evaluation set: 17 cases × 2 runs
 ```
