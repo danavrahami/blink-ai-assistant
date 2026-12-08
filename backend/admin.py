@@ -3,8 +3,11 @@ import json
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 
-from config import settings
-from monitoring import _connect
+from config import BASE_DIR, settings
+from monitoring import _connect, load_calibration
+
+CALIBRATION_SET = BASE_DIR / "eval" / "calibration_set.json"
+RESULTS_DIR = BASE_DIR / "eval" / "results"
 
 # Traffic from the evaluation runner and test scripts, hidden unless asked for.
 INTERNAL_DEVICES = ("eval", "bugfix-test")
@@ -153,3 +156,53 @@ def stats(days: int = 7, include_internal: bool = False) -> dict:
             "queue": [brief(a) for a in reversed(downs)][:30],
         },
     }
+
+
+def _latest_eval_summary() -> dict | None:
+    """Per-case results of the most recent full evaluation run, if one exists locally."""
+    runs = sorted(RESULTS_DIR.glob("*.json"))
+    best = None
+    for path in runs:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if best is None or len(data.get("rows", [])) >= len(best[1].get("rows", [])):
+            best = (path, data)
+    if not best:
+        return None
+    path, data = best
+    rows = data["rows"]
+    cases: dict[str, dict] = {}
+    for r in rows:
+        c = cases.setdefault(r["case"], {"case": r["case"], "category": r["category"], "runs": 0,
+                                         "code_pass": 0, "judge_pass": 0})
+        c["runs"] += 1
+        c["code_pass"] += all(ch["pass"] for ch in r["checks"])
+        judge = r.get("judge") or {}
+        c["judge_pass"] += bool(judge) and "_error" not in judge and all(v["pass"] for k, v in judge.items())
+    return {"run": path.name, "prompt_version": data.get("prompt_version"), "model": data.get("model"),
+            "judge_model": data.get("judge_model"), "runs": len(rows),
+            "code_pass": sum(c["code_pass"] for c in cases.values()),
+            "judge_pass": sum(c["judge_pass"] for c in cases.values()),
+            "cases": list(cases.values())}
+
+
+def quality() -> dict:
+    calibration = json.loads(CALIBRATION_SET.read_text(encoding="utf-8")) if CALIBRATION_SET.exists() else None
+    grades = load_calibration()
+    agreement = None
+    if calibration:
+        total = agree = fail_total = fail_agree = reviewed = 0
+        for item in calibration["items"]:
+            verdicts = grades.get(item["key"], {}).get("verdicts", {})
+            if len(verdicts) == len(calibration["criteria"]):
+                reviewed += 1
+            for criterion, choice in verdicts.items():
+                total += 1
+                agree += choice == "agree"
+                if not item["judge"][criterion]["pass"]:
+                    fail_total += 1
+                    fail_agree += choice == "agree"
+        agreement = {"reviewed": reviewed, "items": len(calibration["items"]), "verdicts": total,
+                     "agree": agree, "rate": agree / total if total else None,
+                     "fail_rate": fail_agree / fail_total if fail_total else None}
+    return {"evaluation": _latest_eval_summary(), "calibration": calibration, "grades": grades,
+            "agreement": agreement}

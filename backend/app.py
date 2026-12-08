@@ -63,10 +63,33 @@ def feedback(req: FeedbackRequest):
     return {"ok": True}
 
 
-@app.get("/api/admin/stats")
-def admin_stats(days: int = 7, include_internal: bool = False, x_admin_code: str = Header(default="")):
+def _check_admin(code: str) -> None:
     if not settings.admin_code:
         raise HTTPException(503, "Set ADMIN_CODE in backend/.env to enable the admin dashboard.")
-    if not secrets.compare_digest(x_admin_code, settings.admin_code):
+    if not secrets.compare_digest(code, settings.admin_code):
         raise HTTPException(401, "Wrong admin code.")
+
+
+class CalibrationRequest(BaseModel):
+    key: str = Field(max_length=120)
+    verdicts: dict[str, Literal["agree", "disagree"]]
+    comment: str | None = Field(default=None, max_length=1000)
+
+
+@app.get("/api/admin/stats")
+def admin_stats(days: int = 7, include_internal: bool = False, x_admin_code: str = Header(default="")):
+    _check_admin(x_admin_code)
     return admin.stats(days=max(1, min(days, 90)), include_internal=include_internal)
+
+
+@app.get("/api/admin/quality")
+def admin_quality(x_admin_code: str = Header(default="")):
+    _check_admin(x_admin_code)
+    return admin.quality()
+
+
+@app.post("/api/admin/calibration")
+def admin_calibration(req: CalibrationRequest, x_admin_code: str = Header(default="")):
+    _check_admin(x_admin_code)
+    monitoring.save_calibration(req.key, req.verdicts, req.comment)
+    return {"ok": True}

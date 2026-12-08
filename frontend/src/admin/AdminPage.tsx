@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import './admin.css'
+import QualityTab from './QualityTab'
 
 // Shapes returned by GET /api/admin/stats (backend/admin.py).
 interface Brief {
@@ -191,7 +192,13 @@ export default function AdminPage() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [spinning, setSpinning] = useState(false)
-  const refresh = () => { setSpinning(true); void load(code) }
+  const [tab, setTab] = useState<'overview' | 'quality'>(() => (location.hash === '#quality' ? 'quality' : 'overview'))
+  const [qualityKey, setQualityKey] = useState(0)
+  const refresh = () => { setSpinning(true); void load(code); setQualityKey((k) => k + 1) }
+  const switchTab = (next: 'overview' | 'quality') => {
+    setTab(next)
+    try { history.replaceState(null, '', next === 'quality' ? '#quality' : location.pathname) } catch { /* ignore */ }
+  }
 
   const load = useCallback(async (adminCode: string) => {
     if (!adminCode) return
@@ -246,21 +253,35 @@ export default function AdminPage() {
           <h1>Blinky Admin</h1>
         </div>
         <div className="controls">
-          <label>Window
-            <select id="admin-days" value={days} onChange={(e) => setDays(Number(e.target.value))}>
-              <option value={1}>24 hours</option><option value={7}>7 days</option><option value={30}>30 days</option>
-            </select>
-          </label>
-          <label className="check"><input id="admin-internal" type="checkbox" checked={internal} onChange={(e) => setInternal(e.target.checked)} /> Include evaluation and test runs</label>
+          {tab === 'overview' && (
+            <>
+              <label>Window
+                <select id="admin-days" value={days} onChange={(e) => setDays(Number(e.target.value))}>
+                  <option value={1}>24 hours</option><option value={7}>7 days</option><option value={30}>30 days</option>
+                </select>
+              </label>
+              <label className="check"><input id="admin-internal" type="checkbox" checked={internal} onChange={(e) => setInternal(e.target.checked)} /> Include evaluation and test runs</label>
+            </>
+          )}
           <button type="button" onClick={refresh} disabled={loading}>{loading ? 'Loading…' : 'Refresh'}</button>
           <a href="/" target="_blank" rel="noopener noreferrer" className="muted">Open Blinky</a>
         </div>
       </header>
 
-      {error && <p className="error-text banner">{error}</p>}
-      {!stats && !error && <p className="muted banner">Loading…</p>}
+      <nav className="admin-tabs" role="tablist" aria-label="Dashboard sections">
+        {(['overview', 'quality'] as const).map((t) => (
+          <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => switchTab(t)}>
+            {t === 'overview' ? 'Overview' : 'Quality'}
+          </button>
+        ))}
+      </nav>
 
-      {stats && o && (
+      {tab === 'quality' && <QualityTab key={qualityKey} code={code} />}
+
+      {tab === 'overview' && error && <p className="error-text banner">{error}</p>}
+      {tab === 'overview' && !stats && !error && <p className="muted banner">Loading…</p>}
+
+      {tab === 'overview' && stats && o && (
         <main className="grid">
           <div className="tiles wide">
             <Tile label="Questions" value={String(o.questions)} note={`${o.questions_today} today · ${o.devices} devices`} />

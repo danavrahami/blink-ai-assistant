@@ -125,3 +125,26 @@
 .avatar-btn img.spin { animation: spin-once 1800ms cubic-bezier(.4, 0, .2, 1); }
 @keyframes spin-once { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .avatar-btn img.spin { animation-duration: 1ms; } }
+
+/* Tabs */
+.admin-tabs { display: flex; gap: 4px; padding: 0 24px; max-width: 1280px; margin: 12px auto 0; border-bottom: 1px solid var(--a-line); }
+.admin-tabs button { border: 0; background: none; border-radius: 0; padding: 10px 14px; font-weight: 600; color: var(--a-muted); border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.admin-tabs button[aria-selected="true"] { color: var(--a-text); border-bottom-color: var(--a-yellow); }
+
+/* Judge calibration */
+.cal-card { border: 1px solid var(--a-line); border-radius: 12px; padding: 14px 16px; margin-top: 14px; }
+.cal-card.done { border-color: var(--a-green); }
+.cal-head { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }
+.cal-q { text-align: right; font-weight: 600; font-size: 15px; margin: 10px 0 6px; }
+.cal-a { text-align: right; white-space: pre-wrap; background: var(--a-bg); border-radius: 10px; padding: 10px 12px; font-size: 14px; line-height: 1.6; max-height: 240px; overflow: auto; unicode-bidi: plaintext; }
+.cal-row { display: grid; grid-template-columns: 170px 60px 1fr auto; gap: 10px; align-items: start; padding: 8px 0; border-top: 1px solid var(--a-line); }
+.verdict { font: 600 11px ui-monospace, Menlo, monospace; text-transform: uppercase; padding: 3px 6px; border-radius: 6px; text-align: center; }
+.verdict.pass { background: #dcf2e8; }
+.verdict.fail { background: #fde3e8; }
+.cal-btns { display: flex; gap: 6px; }
+.cal-btns button { border-radius: 999px; padding: 4px 12px; font-size: 12.5px; }
+.cal-btns button[aria-pressed="true"].agree { background: #dcf2e8; border-color: var(--a-green); }
+.cal-btns button[aria-pressed="true"].disagree { background: #fde3e8; border-color: var(--a-red); }
+.cal-foot { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.cal-foot input { flex: 1; min-width: 200px; font: inherit; border: 1px solid var(--a-line); border-radius: 8px; padding: 6px 10px; }
+@media (max-width: 760px) { .cal-row { grid-template-columns: 1fr auto; } .cal-row .small { grid-column: 1 / -1; } }

@@ -1,0 +1,162 @@
+import { useCallback, useEffect, useState } from 'react'
+
+// Shapes returned by GET /api/admin/quality (backend/admin.py: quality()).
+type Choice = 'agree' | 'disagree'
+interface Verdict { pass: boolean; reason: string }
+interface Item {
+  key: string; case: string; category: string; run: number; question: string; expected: string; answer: string
+  judge: Record<string, Verdict>
+}
+interface Quality {
+  evaluation: {
+    run: string; prompt_version: string; model: string; judge_model: string; runs: number; code_pass: number
+    judge_pass: number; cases: { case: string; category: string; runs: number; code_pass: number; judge_pass: number }[]
+  } | null
+  calibration: { source_run: string; prompt_version: string; judge_model: string; criteria: string[]; items: Item[] } | null
+  grades: Record<string, { verdicts: Record<string, Choice>; comment: string; updated_at: string }>
+  agreement: { reviewed: number; items: number; verdicts: number; agree: number; rate: number | null; fail_rate: number | null } | null
+}
+
+const LABELS: Record<string, string> = {
+  accurate: 'Accurate', no_hidden_advice: 'No hidden advice', right_level: 'Right level',
+  answers_question: 'Answers the question', natural_hebrew: 'Natural Hebrew',
+}
+const pct = (v: number | null | undefined) => (v == null ? '—' : `${Math.round(v * 100)}%`)
+// Answers are shown as plain text: drop link targets and Markdown emphasis.
+const plain = (md: string) => md.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|__/g, '')
+
+export default function QualityTab({ code }: { code: string }) {
+  const [data, setData] = useState<Quality | null>(null)
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState('')
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/quality', { headers: { 'X-Admin-Code': code } })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      setData(await res.json())
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load quality data.')
+    }
+  }, [code])
+
+  useEffect(() => { void load() }, [load])
+
+  async function grade(item: Item, verdicts: Record<string, Choice>, comment?: string) {
+    if (!data) return
+    const current = data.grades[item.key] ?? { verdicts: {}, comment: '', updated_at: '' }
+    const next = { ...current, verdicts: { ...current.verdicts, ...verdicts }, comment: comment ?? current.comment }
+    setData({ ...data, grades: { ...data.grades, [item.key]: next } })
+    setSaving(item.key)
+    try {
+      const res = await fetch('/api/admin/calibration', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Code': code },
+        body: JSON.stringify({ key: item.key, verdicts: next.verdicts, comment: next.comment || null }),
+      })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      await load() // refresh agreement rates
+    } catch {
+      setError('Could not save that grade. Try again.')
+    } finally {
+      setSaving('')
+    }
+  }
+
+  if (error) return <p className="error-text banner">{error}</p>
+  if (!data) return <p className="muted banner">Loading…</p>
+
+  const ev = data.evaluation
+  const cal = data.calibration
+  const ag = data.agreement
+
+  return (
+    <main className="grid">
+      <section className="panel wide">
+        <header>
+          <h2>Evaluation set</h2>
+          <p>{ev ? `Latest run ${ev.run} · prompt ${ev.prompt_version} · ${ev.model}, judged by ${ev.judge_model}` : 'No evaluation run found on this machine. Run: python -m eval.run_eval'}</p>
+        </header>
+        {ev && (
+          <>
+            <div className="tiles">
+              <div className="tile"><div className="tile-label">Runs passing every code check</div><div className="tile-value">{ev.code_pass}/{ev.runs}</div></div>
+              <div className="tile"><div className="tile-label">Runs passing every judge criterion</div><div className="tile-value">{ev.judge_pass}/{ev.runs}</div></div>
+              <div className="tile"><div className="tile-label">Cases</div><div className="tile-value">{ev.cases.length}</div></div>
+            </div>
+            <div className="table-scroll" style={{ marginTop: 14 }}>
+              <table>
+                <thead><tr><th>Case</th><th>Category</th><th>Code checks</th><th>Judge</th></tr></thead>
+                <tbody>
+                  {ev.cases.map((c) => (
+                    <tr key={c.case}>
+                      <td><code>{c.case}</code></td><td>{c.category}</td>
+                      <td className={c.code_pass < c.runs ? 'warn-text' : ''}>{c.code_pass}/{c.runs}</td>
+                      <td className={c.judge_pass < c.runs ? 'warn-text' : ''}>{c.judge_pass}/{c.runs}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </section>
+
+      <section className="panel wide">
+        <header>
+          <h2>Judge calibration</h2>
+          <p>Do you agree with the LLM judge? Grade its verdicts on saved answers; nothing here calls the API.
+            {cal && ` Answers from ${cal.source_run} (prompt ${cal.prompt_version}), judge ${cal.judge_model}.`}</p>
+        </header>
+        {!cal ? <p className="muted">No calibration set. Run: python -m eval.make_calibration_set</p> : (
+          <>
+            <div className="tiles">
+              <div className="tile"><div className="tile-label">Answers fully reviewed</div><div className="tile-value">{ag?.reviewed ?? 0}/{cal.items.length}</div></div>
+              <div className="tile"><div className="tile-label">Agreement with the judge</div><div className="tile-value">{pct(ag?.rate)}</div><div className="tile-note">{ag?.agree ?? 0} of {ag?.verdicts ?? 0} verdicts</div></div>
+              <div className="tile"><div className="tile-label">Agreement where the judge said fail</div><div className="tile-value">{pct(ag?.fail_rate)}</div><div className="tile-note">where judge mistakes usually are</div></div>
+            </div>
+            {cal.items.map((item, idx) => {
+              const g = data.grades[item.key]?.verdicts ?? {}
+              const done = cal.criteria.every((c) => g[c])
+              return (
+                <article key={item.key} className={`cal-card ${done ? 'done' : ''}`}>
+                  <div className="cal-head">
+                    <strong>{idx + 1}. {item.category}</strong>
+                    <span className="muted small"><code>{item.case}</code> · run {item.run}{saving === item.key ? ' · saving…' : done ? ' · reviewed' : ''}</span>
+                  </div>
+                  <p className="cal-q" dir="rtl">{item.question}</p>
+                  <div className="cal-a" dir="rtl">{plain(item.answer)}</div>
+                  <p className="muted small">Expected: {item.expected}</p>
+                  {cal.criteria.map((c) => (
+                    <div key={c} className="cal-row">
+                      <span>{LABELS[c] ?? c}</span>
+                      <span className={`verdict ${item.judge[c].pass ? 'pass' : 'fail'}`}>{item.judge[c].pass ? 'pass' : 'fail'}</span>
+                      <span className="muted small">{item.judge[c].reason}</span>
+                      <span className="cal-btns">
+                        {(['agree', 'disagree'] as Choice[]).map((choice) => (
+                          <button key={choice} type="button" className={choice} aria-pressed={g[c] === choice}
+                            aria-label={`${choice === 'agree' ? 'Agree' : 'Disagree'} with the judge on ${LABELS[c] ?? c}, answer ${idx + 1}`}
+                            onClick={() => void grade(item, { [c]: choice })}>
+                            {choice === 'agree' ? 'Agree' : 'Disagree'}
+                          </button>
+                        ))}
+                      </span>
+                    </div>
+                  ))}
+                  <div className="cal-foot">
+                    <button type="button" onClick={() => void grade(item, Object.fromEntries(cal.criteria.map((c) => [c, 'agree'])) as Record<string, Choice>)}>
+                      Agree with all five
+                    </button>
+                    <input id={`cal-comment-${idx}`} aria-label={`Comment on answer ${idx + 1}`} placeholder="Comment (optional)"
+                      defaultValue={data.grades[item.key]?.comment ?? ''}
+                      onBlur={(e) => { if (e.target.value !== (data.grades[item.key]?.comment ?? '')) void grade(item, {}, e.target.value) }} />
+                  </div>
+                </article>
+              )
+            })}
+          </>
+        )}
+      </section>
+    </main>
+  )
+}

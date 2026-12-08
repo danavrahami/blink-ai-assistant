@@ -42,6 +42,12 @@ CREATE TABLE IF NOT EXISTS tool_calls (
     data_mode TEXT,
     error TEXT
 );
+CREATE TABLE IF NOT EXISTS calibration (
+    key TEXT PRIMARY KEY,
+    verdicts TEXT NOT NULL,
+    comment TEXT,
+    updated_at TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_answers_ts ON answers(ts);
 CREATE INDEX IF NOT EXISTS idx_tool_calls_answer ON tool_calls(answer_id);
 """
@@ -89,6 +95,23 @@ def save_feedback(answer_id: str, rating: str, reason: str | None, comment: str 
             (rating, reason, comment, answer_id),
         )
         return cur.rowcount == 1
+
+
+def save_calibration(key: str, verdicts: dict, comment: str | None) -> None:
+    with _lock, _connect() as conn:
+        conn.execute(
+            "INSERT INTO calibration (key, verdicts, comment, updated_at) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET verdicts = excluded.verdicts, comment = excluded.comment, "
+            "updated_at = excluded.updated_at",
+            (key, json.dumps(verdicts), comment, now_iso()),
+        )
+
+
+def load_calibration() -> dict[str, dict]:
+    with _lock, _connect() as conn:
+        rows = conn.execute("SELECT key, verdicts, comment, updated_at FROM calibration").fetchall()
+    return {r["key"]: {"verdicts": json.loads(r["verdicts"]), "comment": r["comment"] or "",
+                       "updated_at": r["updated_at"]} for r in rows}
 
 
 init_db()

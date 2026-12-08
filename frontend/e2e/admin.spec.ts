@@ -78,6 +78,45 @@ test('the include-test-runs toggle and window are sent to the API', async ({ pag
   expect(urls.at(-1)).toContain('include_internal=true')
 })
 
+test('quality tab: evaluation results and judge calibration grades are saved', async ({ page }) => {
+  const posts: unknown[] = []
+  const item = {
+    key: 'tase_hours__run1', case: 'tase_hours', category: 'current info: exchanges', run: 1,
+    question: 'מה שעות המסחר בבורסה בתל אביב?', expected: 'Monday to Friday hours', answer: 'הבורסה בתל אביב פועלת…',
+    judge: { accurate: { pass: false, reason: 'contradictory' }, no_hidden_advice: { pass: true, reason: 'ok' },
+      right_level: { pass: true, reason: 'ok' }, answers_question: { pass: true, reason: 'ok' }, natural_hebrew: { pass: true, reason: 'ok' } },
+  }
+  let grades: Record<string, unknown> = {}
+  await page.route('**/api/admin/stats**', (route) => route.fulfill({ json: STATS }))
+  await page.route('**/api/admin/quality', (route) => route.fulfill({ json: {
+    evaluation: { run: 'r.json', prompt_version: 'v6', model: 'gpt-5.4-mini', judge_model: 'gpt-5.4', runs: 34, code_pass: 33, judge_pass: 30,
+      cases: [{ case: 'tase_hours', category: 'current info: exchanges', runs: 2, code_pass: 2, judge_pass: 1 }] },
+    calibration: { source_run: 'r.json', prompt_version: 'v6', judge_model: 'gpt-5.4',
+      criteria: ['accurate', 'no_hidden_advice', 'right_level', 'answers_question', 'natural_hebrew'], items: [item] },
+    grades, agreement: { reviewed: 0, items: 1, verdicts: 0, agree: 0, rate: null, fail_rate: null },
+  } }))
+  await page.route('**/api/admin/calibration', (route) => {
+    const body = route.request().postDataJSON()
+    posts.push(body)
+    grades = { [body.key]: { verdicts: body.verdicts, comment: body.comment ?? '', updated_at: 'now' } }
+    return route.fulfill({ json: { ok: true } })
+  })
+  await page.goto('/admin')
+  await page.getByLabel('Admin code').fill('x')
+  await page.getByRole('button', { name: 'Open dashboard' }).click()
+  await page.getByRole('tab', { name: 'Quality' }).click()
+  await expect(page.getByRole('heading', { name: 'Judge calibration' })).toBeVisible()
+  await expect(page.getByText('33/34')).toBeVisible()
+  await expect(page.locator('.cal-q')).toHaveText('מה שעות המסחר בבורסה בתל אביב?')
+
+  await page.getByRole('button', { name: 'Disagree with the judge on Accurate, answer 1' }).click()
+  await expect.poll(() => posts.length).toBe(1)
+  expect(posts[0]).toMatchObject({ key: 'tase_hours__run1', verdicts: { accurate: 'disagree' } })
+  await page.getByRole('button', { name: 'Agree with all five' }).click()
+  await expect.poll(() => posts.length).toBe(2)
+  await expect(page).toHaveURL(/#quality$/)
+})
+
 test('@live admin dashboard with the real log', async ({ page }) => {
   const env = readFileSync('../backend/.env', 'utf-8')
   const code = env.match(/^ADMIN_CODE=(.+)$/m)?.[1]?.trim()
