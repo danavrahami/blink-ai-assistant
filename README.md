@@ -1,0 +1,124 @@
+# Blinky – an AI assistant for Blink
+
+A Hebrew, right-to-left, mobile-first chat assistant for **Blink**, the Israeli app for investing in US stocks and ETFs. It is built for young people at the start of their investing journey and adapts its explanations to the user's level.
+
+Blinky answers three kinds of questions, each from the right source:
+
+| Question | Source | Example |
+|---|---|---|
+| How to do things in Blink | Blink's help-center summary (`blink_help.md`), then a search limited to heyblink.com, then Blink support | מה ההבדל בין פקודת Market לפקודת Limit בבלינק? |
+| Current information | Web search, with exchange times converted to Israel time in code | באיזו שעה לפי שעון ישראל נסגר המסחר הרגיל בנאסד״ק ב־24 בדצמבר 2026? |
+| Numbers about a US stock or ETF | Live market data from Yahoo Finance (`yfinance`), with a cache and a recorded backup | איך השתנו המחירים של AAPL ושל MSFT בחודש האחרון? |
+
+Every answer links its sources; prices state the currency and the date of the data. Blinky compares and explains, but never recommends buying or selling, never asks for credentials, and runs without a trading account.
+
+<p>
+  <img src="docs/images/welcome.jpg" width="230" alt="Welcome screen">
+  <img src="docs/images/help-answer.jpg" width="230" alt="Answer from Blink's help content">
+  <img src="docs/images/web-answer.jpg" width="230" alt="Answer from web search">
+  <img src="docs/images/market-answer.jpg" width="230" alt="Market data answer with charts">
+</p>
+
+## Quick start
+
+Requirements: macOS or Linux, Python 3.12, Node 20+, [uv](https://docs.astral.sh/uv/) (or plain `pip`), an OpenAI API key.
+
+```bash
+# 1. Backend
+cd backend
+uv venv -p 3.12 .venv && uv pip install -p .venv/bin/python -r requirements-dev.txt
+cp .env.example .env          # then set OPENAI_API_KEY (and ADMIN_CODE for the dashboard)
+
+# 2. Frontend
+cd ../frontend
+npm install
+
+# 3. Run both (API on :8000, web app on :5173)
+cd ..
+./start.sh
+```
+
+Open **http://localhost:5173**. For the phone view use Chrome's device toolbar (`⌘⌥I`, then `⌘⇧M`), or install the app from Chrome's address bar ("Install Blinky").
+
+| URL | What it shows |
+|---|---|
+| http://localhost:5173 | The chat |
+| http://localhost:5173/?dev=1 | The chat plus, under each answer, its source, level, tokens, time and guard result (`?dev=0` turns it off) |
+| http://localhost:5173/admin | Admin dashboard (asks for `ADMIN_CODE`) |
+
+### Configuration (`backend/.env`)
+
+| Setting | Default | Purpose |
+|---|---|---|
+| `OPENAI_API_KEY` | — | Required. Server-side only, never sent to the browser or committed. |
+| `OPENAI_MODEL` | `gpt-5.4-mini` | Assistant model |
+| `JUDGE_MODEL` | `gpt-5.4` | LLM judge in the evaluation set |
+| `ADMIN_CODE` | — | Access code for `/admin` |
+| `ASSISTANT_NAME` | `Blinky` | Name shown in the app and used in the prompt |
+| `MARKET_DATA_MODE` | `live` | `snapshot` serves only the recorded market data (offline demo) |
+| `BUDGET_USD`, `PRICE_*` | 15, placeholders | Cost estimate on the dashboard; set to your OpenAI price list |
+
+## Architecture
+
+```mermaid
+flowchart TB
+  UI["React + Vite + TypeScript (installable web app)<br/>Hebrew RTL chat · charts · sources · feedback"]
+  API["FastAPI · agent loop (OpenAI Responses API)<br/>system prompt = rules + today's date + blink_help.md"]
+  G["Runtime guard (code)<br/>advice · credentials · prices · Hebrew · offers"]
+  T1["web_search (built in)"]
+  T2["search_blink_site<br/>web search limited to heyblink.com"]
+  T3["get_market_data<br/>yfinance → cache → snapshot → synthetic"]
+  T4["convert_time<br/>IANA time-zone database"]
+  DB[("SQLite log<br/>answers · tool calls · feedback")]
+  ADM["/admin dashboard"]
+  UI -- "POST /api/chat · streamed (SSE)" --> API
+  API --> T1 & T2 & T3 & T4
+  API --> G --> UI
+  API --> DB --> ADM
+```
+
+- **Backend** (`backend/`): `app.py` (API), `agent.py` (agent loop and streaming), `prompts.py`, `guard.py`, `monitoring.py` (SQLite log), `admin.py` (dashboard metrics), `tools/` (market data, Blink-site search, time zones), `knowledge/blink_help.md`, `data/snapshot/` (recorded prices for 11 tickers).
+- **Frontend** (`frontend/`): `src/App.tsx` (chat), `src/components/` (Markdown with right-to-left number handling, charts, sources and feedback), `src/admin/` (dashboard), `e2e/` (Playwright tests).
+- **Docs** (`docs/`): demo checklist and README images.
+
+### Key decisions
+
+- **The help summary sits in the system prompt** (about 10 KB), rather than in a search index. Every answer cites the section's Blink page. Questions it doesn't cover go to a search limited to heyblink.com, then to Blink support. App steps are never invented.
+- **Numbers are calculated in code, never by the model.** The market tool returns the change, percentage, high and low ready-made; the time-zone tool converts exchange hours per date (US and Israeli clock changes fall on different dates).
+- **Rules are enforced in layers.** The prompt states them; tool descriptions and tool results repeat them; a code guard checks every answer (bare yes/no to a buy question, advice wording, requests for credentials, prices taken from web search, gendered self-reference, trailing offers) and regenerates or patches it.
+- **Stateless server.** The browser keeps the conversation and knowledge level; the server stores only an anonymous log for monitoring.
+- **Market data survives failures:** cache (10 minutes) → live Yahoo → recorded snapshot (clearly labelled) → synthetic data (test symbols only).
+
+## Tests and evaluation
+
+```bash
+cd backend && .venv/bin/python -m pytest              # 59 unit tests, no network
+cd frontend && npm run test:e2e                       # 14 UI tests, mocked API, phone emulation
+cd frontend && npm run test:e2e:live                  # the 3 example questions + dashboard, real model
+cd backend && .venv/bin/python -m eval.run_eval       # evaluation set: 17 cases × 2 runs
+```
+
+- **Unit tests** cover the market tool and its fallbacks, time-zone conversion (including the weeks when only one country is on daylight-saving time), the guards, and the evaluation's own checks.
+- **UI tests** (Playwright on local Chrome, Pixel 7 emulation) cover layout, streaming, charts, right-to-left numbers and times, feedback, level buttons, developer mode, persistence, errors and the dashboard. They save screenshots to `frontend/e2e/screenshots/`.
+- **The evaluation set** runs 17 tricky cases through the real agent. Each answer is graded twice: by code checks (tool used, currency, date, link, Hebrew, no advice, time format) and by a `gpt-5.4` judge with a pass/fail rubric (accuracy against the reference, hidden advice, level, relevance, natural gender-neutral Hebrew). It writes a report and a calibration sheet for human grading to `backend/eval/results/`.
+
+Across prompt versions v4 → v6, runs passing every code check went from 26/34 to 33/34, and runs passing every judge criterion from 25/34 to 30/34.
+
+## Monitoring
+
+Every answer is logged with its source (help file, Blink-site search, web search, market data, general knowledge, support referral), tools, tokens, latency, guard result, knowledge level, prompt version and 👍/👎 feedback with a reason. The **admin dashboard** at `/admin` shows usage, budget burn with a projected run-out date, answer sources, help-file gaps, market-data sources and cache hit ratio, tool latency, guard events, errors and the 👎 review queue. Evaluation and test traffic is hidden by default.
+
+<img src="docs/images/admin-dashboard.jpg" width="700" alt="Admin dashboard">
+
+## Cloud deployment
+
+The app deploys as one Vercel project: the Vite build is served as static files and the FastAPI backend runs as a Python serverless function under `/api`, with the same code as locally. Secrets (`OPENAI_API_KEY`, `ADMIN_CODE`) move to Vercel's encrypted environment variables. Vercel's functions don't keep files, so the SQLite log moves to a managed Postgres (Supabase or Neon, same tables), LLM traces to Langfuse or MLflow, and the recorded market snapshot to object storage refreshed by a scheduled job after the US close. Because the URL is public, the chat needs per-device rate limiting and a spend cap on the OpenAI key, and the admin page an identity provider rather than a shared code. Yahoo Finance often rate-limits cloud servers, so production should use a licensed market-data provider (e.g. Alpaca or Polygon) behind the same tool interface, with the snapshot as the fallback. Inside the Blink app itself, the assistant would receive the logged-in user's token, enabling per-user knowledge levels and history with consent and a "reset what you know about me" control.
+
+## Limitations
+
+- Live market data comes from `yfinance`, an unofficial Yahoo Finance library: fine for a demo, not licensed for production.
+- Only US-listed stocks and ETFs are supported, as the brief asks.
+- The help content is a dated summary (6 Dec 2026); a production version would sync Blink's help center regularly.
+- Rules are enforced by prompt, tools and code checks; the evaluation shows a few remaining borderline cases (see `backend/eval/results/latest.md` after a run).
+
+See `docs/demo-checklist.md` for running the demo.

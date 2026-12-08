@@ -71,3 +71,12 @@ def test_real_content_starting_with_you_can_also_is_kept():
     from guard import strip_trailing_offer as s
     answer = "הפקדה אפשרית בהעברה בנקאית.\n\nאפשר גם להפקיד בכרטיס אשראי, עד 3,000 דולר ביום."
     assert s(answer) == answer
+
+
+def test_sources_with_tracking_parameters_are_shown_once():
+    from agent import _dedupe
+    urls = ["https://www.nyse.com/trade/hours-calendars?ecid=PSBING",
+            "https://www.nyse.com/trade/hours-calendars?utm_source=openai",
+            "https://www.nyse.com/trade/hours-calendars",
+            "https://www.nasdaq.com/market-activity/stock-market-holiday-schedule"]
+    assert len(_dedupe([{"url": u, "title": None} for u in urls])) == 2

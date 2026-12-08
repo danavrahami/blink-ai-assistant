@@ -114,7 +114,8 @@ def _searched_sources(response) -> list[dict]:
 def _dedupe(sources: list[dict]) -> list[dict]:
     seen, out = set(), []
     for s in sources:
-        key = normalize_url(s["url"])
+        # Same page with different tracking parameters (?ecid=…, ?utm_…) counts once.
+        key = normalize_url(s["url"].split("#")[0].split("?")[0])
         if key not in seen:
             seen.add(key)
             out.append({"url": s["url"].replace("?utm_source=openai", "").replace("&utm_source=openai", ""),
