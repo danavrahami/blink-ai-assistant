@@ -1,35 +1,226 @@
-import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from '/vite.svg'
-import './App.css'
+import { useEffect, useRef, useState } from 'react'
+import { getConfig, streamChat } from './api'
+import { DevInfo, Feedback, Sources } from './components/AnswerExtras'
+import { MarketCharts } from './components/MarketCharts'
+import { Markdown } from './components/Markdown'
+import { load, newId, save } from './storage'
+import type { ChatMessage, Level, ServerEvent } from './types'
 
-function App() {
-  const [count, setCount] = useState(0)
+const SUGGESTIONS = [
+  'מה ההבדל בין פקודת Market לפקודת Limit בבלינק?',
+  'באיזו שעה לפי שעון ישראל נסגר המסחר הרגיל בנאסד״ק ב־24 בדצמבר 2026?',
+  'איך השתנו המחירים של AAPL ושל MSFT בחודש האחרון?',
+]
+const LEVELS: Level[] = ['beginner', 'intermediate', 'advanced']
+const SIMPLER = 'אפשר להסביר את זה בצורה פשוטה יותר?'
+const MORE_DETAIL = 'אפשר יותר פרטים?'
+const NETWORK_ERROR = 'אין חיבור לשרת כרגע. כדאי לבדוק שהשרת רץ ולנסות שוב.'
+
+const initial = load()
+
+export default function App() {
+  const [messages, setMessages] = useState<ChatMessage[]>(initial.messages)
+  const [level, setLevel] = useState<Level>(initial.level)
+  const [input, setInput] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [name, setName] = useState('Blinky')
+  const deviceId = initial.deviceId
+  const dev = initial.dev
+  const listRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+
+  useEffect(() => {
+    void getConfig().then((c) => setName(c.assistant_name))
+  }, [])
+
+  useEffect(() => {
+    save({ messages, level, deviceId, dev })
+  }, [messages, level, deviceId, dev])
+
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' })
+  }, [messages])
+
+  const updateMessage = (id: string, change: (m: ChatMessage) => ChatMessage) =>
+    setMessages((prev) => prev.map((m) => (m.id === id ? change(m) : m)))
+
+  async function send(text: string, nextLevel: Level = level) {
+    const question = text.trim()
+    if (!question || busy) return
+    const user: ChatMessage = { id: newId(), role: 'user', content: question }
+    const answer: ChatMessage = { id: newId(), role: 'assistant', content: '', streaming: true }
+    const history = [...messages, user]
+      .filter((m) => !m.error && m.content)
+      .map((m) => ({ role: m.role, content: m.content }))
+
+    setMessages((prev) => [...prev, user, answer])
+    setInput('')
+    setBusy(true)
+
+    const onEvent = (event: ServerEvent) => {
+      switch (event.type) {
+        case 'status':
+          updateMessage(answer.id, (m) => ({ ...m, status: event.text }))
+          break
+        case 'text':
+          updateMessage(answer.id, (m) => ({ ...m, content: m.content + event.delta, status: undefined }))
+          break
+        case 'replace':
+          updateMessage(answer.id, (m) => ({ ...m, content: event.text }))
+          break
+        case 'sources':
+          updateMessage(answer.id, (m) => ({ ...m, sources: event.items }))
+          break
+        case 'market':
+          updateMessage(answer.id, (m) => ({ ...m, charts: [...(m.charts || []), event.data] }))
+          break
+        case 'level':
+          setLevel(event.level)
+          break
+        case 'meta': {
+          const { type: _type, ...meta } = event
+          updateMessage(answer.id, (m) => ({ ...m, meta }))
+          break
+        }
+        case 'error':
+          updateMessage(answer.id, (m) => ({ ...m, error: event.message, status: undefined }))
+          break
+        case 'done':
+          break
+      }
+    }
+
+    try {
+      await streamChat({ messages: history, level: nextLevel, device_id: deviceId }, onEvent)
+    } catch {
+      updateMessage(answer.id, (m) => ({ ...m, error: NETWORK_ERROR }))
+    } finally {
+      updateMessage(answer.id, (m) => ({ ...m, streaming: false, status: undefined }))
+      setBusy(false)
+      inputRef.current?.focus()
+    }
+  }
+
+  function adjustLevel(direction: -1 | 1) {
+    const next = LEVELS[Math.min(LEVELS.length - 1, Math.max(0, LEVELS.indexOf(level) + direction))]
+    setLevel(next)
+    void send(direction < 0 ? SIMPLER : MORE_DETAIL, next)
+  }
+
+  function newChat() {
+    if (busy) return
+    setMessages([])
+    inputRef.current?.focus()
+  }
+
+  const lastAssistantId = [...messages].reverse().find((m) => m.role === 'assistant')?.id
 
   return (
-    <>
-      <div>
-        <a href="https://vite.dev" target="_blank">
-          <img src={viteLogo} className="logo" alt="Vite logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <h1>Vite + React</h1>
-      <div className="card">
-        <button onClick={() => setCount((count) => count + 1)}>
-          count is {count}
-        </button>
-        <p>
-          Edit <code>src/App.tsx</code> and save to test HMR
+    <div className="app">
+      <header className="top">
+        <div className="brand">
+          <img src="/icon-192.png" alt="" className="avatar" />
+          <div>
+            <h1>{name}</h1>
+            <p>עוזר ההשקעות שלך ב-Blink</p>
+          </div>
+        </div>
+        {messages.length > 0 && (
+          <button type="button" className="ghost" onClick={newChat} disabled={busy}>שיחה חדשה</button>
+        )}
+      </header>
+
+      <main className="messages" ref={listRef} aria-live="polite">
+        {messages.length === 0 ? (
+          <section className="welcome">
+            <h2>היי, כאן {name} 👋</h2>
+            <p>
+              אפשר לשאול על השימוש באפליקציה, על מושגים בעולם ההשקעות, ועל מניות וקרנות סל שנסחרות בארה״ב.
+            </p>
+            <div className="suggestions">
+              {SUGGESTIONS.map((s) => (
+                <button key={s} type="button" className="suggestion" onClick={() => void send(s)}>{s}</button>
+              ))}
+            </div>
+          </section>
+        ) : (
+          messages.map((m) =>
+            m.role === 'user' ? (
+              <div key={m.id} className="bubble user">{m.content}</div>
+            ) : (
+              <article key={m.id} className="bubble assistant">
+                {m.content ? (
+                  <Markdown text={m.content} />
+                ) : (
+                  m.streaming && !m.error && (
+                    <div className="thinking">
+                      <span className="dots"><i /><i /><i /></span>
+                      {m.status || 'חושב…'}
+                    </div>
+                  )
+                )}
+                {m.content && m.streaming && m.status && <div className="thinking small">{m.status}</div>}
+                {m.error && <div className="error">{m.error}</div>}
+                {m.charts && m.charts.length > 0 && <MarketCharts charts={m.charts} />}
+                {!m.streaming && m.sources && m.sources.length > 0 && <Sources items={m.sources} />}
+                {!m.streaming && m.meta && !m.error && (
+                  <div className="answer-actions">
+                    <Feedback answerId={m.meta.answer_id} value={m.feedback}
+                      onChange={(feedback) => updateMessage(m.id, (x) => ({ ...x, feedback }))} />
+                    {m.id === lastAssistantId && (
+                      <div className="level-actions">
+                        <button type="button" className="chip" disabled={busy} onClick={() => adjustLevel(-1)}>
+                          הסבר פשוט יותר
+                        </button>
+                        <button type="button" className="chip" disabled={busy} onClick={() => adjustLevel(1)}>
+                          יותר פרטים
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+                {dev && m.meta && <DevInfo meta={m.meta} />}
+              </article>
+            ),
+          )
+        )}
+      </main>
+
+      <footer className="composer-wrap">
+        <form
+          className="composer"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void send(input)
+          }}
+        >
+          <label htmlFor="question" className="visually-hidden">שאלה</label>
+          <textarea
+            id="question"
+            ref={inputRef}
+            value={input}
+            rows={1}
+            placeholder="אפשר לשאול כל דבר על השקעות…"
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault()
+                void send(input)
+              }
+            }}
+            maxLength={2000}
+          />
+          <button type="submit" className="send" disabled={busy || !input.trim()} aria-label="שליחה">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path d="M19 12H5m0 0 6-6m-6 6 6 6" fill="none" stroke="currentColor" strokeWidth="2.4"
+                strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        </form>
+        <p className="disclaimer">
+          המידע נועד להסבר בלבד ואינו ייעוץ השקעות. {dev && <span className="dev-flag">dev mode · {level}</span>}
         </p>
-      </div>
-      <p className="read-the-docs">
-        Click on the Vite and React logos to learn more
-      </p>
-    </>
+      </footer>
+    </div>
   )
 }
-
-export default App

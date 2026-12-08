@@ -12,6 +12,7 @@ Events yielded (all dicts with a "type"):
   done     {}
 """
 import json
+import re
 import time
 import uuid
 from collections.abc import Iterator
@@ -23,7 +24,7 @@ import monitoring
 from config import settings
 from knowledge import HELP_URLS, find_urls, normalize_url
 from prompts import LEVELS, REGENERATE_NOTE, build_instructions
-from tools import blink_site, market
+from tools import blink_site, market, timezones
 
 client = OpenAI(api_key=settings.openai_api_key)
 
@@ -47,7 +48,7 @@ SET_LEVEL_TOOL = {
     },
     "strict": True,
 }
-TOOLS = [WEB_SEARCH_TOOL, market.TOOL_SPEC, blink_site.TOOL_SPEC, SET_LEVEL_TOOL]
+TOOLS = [WEB_SEARCH_TOOL, market.TOOL_SPEC, blink_site.TOOL_SPEC, timezones.TOOL_SPEC, SET_LEVEL_TOOL]
 
 STATUS_TEXT = {
     "web_search": "מחפש ברשת…",
@@ -58,6 +59,24 @@ SUPPORT_EMAIL = "support@heyblink.com"
 GENERIC_ERROR = "משהו השתבש בדרך לתשובה. אפשר לנסות שוב בעוד רגע."
 
 
+_SHORT_YES = re.compile(r"^\s*(כן|בטח|בטוח|יאללה|אוקיי|אוקי|סבבה|כן בבקשה|כן תודה|yes|sure|ok|okay)[\s.!,]*$", re.I)
+_OFFER = re.compile(r"(אם תרצו|אם רוצים|אפשר גם|רוצים ש)")
+
+
+def _expand_short_yes(items: list[dict]) -> None:
+    """A bare "yes" accepts the assistant's last offer. Spell the offer out, so the model answers the offer
+    rather than repeating its answer to the original question."""
+    if len(items) < 2 or items[-1]["role"] != "user" or items[-2]["role"] != "assistant":
+        return
+    if not _SHORT_YES.match(items[-1]["content"]):
+        return
+    offers = [line.strip(" -*") for line in items[-2]["content"].splitlines() if _OFFER.search(line)]
+    if offers:
+        offer = re.sub(r"\*\*", "", offers[-1])
+        items[-1] = {"role": "user", "content": f"{items[-1]['content'].strip()} — לגבי ההצעה האחרונה שלך: "
+                                                f"\"{offer}\". זה מה שאני רוצה עכשיו."}
+
+
 def _history(messages: list[dict]) -> list[dict]:
     items = []
     for m in messages[-settings.max_history_messages:]:
@@ -65,6 +84,7 @@ def _history(messages: list[dict]) -> list[dict]:
         content = str(m.get("content", ""))[:4000]
         if role in ("user", "assistant") and content.strip():
             items.append({"role": role, "content": content})
+    _expand_short_yes(items)
     return items
 
 
@@ -271,6 +291,11 @@ def _run_tool(call, answer_id: str, sources: list, market_results: list, tools_u
         except Exception as exc:
             ok, err = False, type(exc).__name__
             output = {"found": False, "error": "search failed"}
+    elif call.name == "convert_time":
+        output = timezones.convert_time(args.get("date", ""), args.get("time", ""),
+                                        args.get("from_zone", ""), args.get("to_zone", ""))
+        ok = "error" not in output
+        err = None if ok else output["error"]
     elif call.name == "set_user_level":
         output = {"ok": True}
     else:
