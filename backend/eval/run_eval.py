@@ -27,7 +27,7 @@ def run_case(case: dict, run: int, use_judge: bool) -> dict:
     started = time.monotonic()
     answer, meta, sources, market = "", {}, [], []
     error = None
-    for event in run_chat(case["messages"], device_id="eval"):
+    for event in run_chat(case["messages"], level=case.get("level", "beginner"), device_id="eval"):
         kind = event["type"]
         if kind == "text":
             answer += event["delta"]
@@ -43,19 +43,20 @@ def run_case(case: dict, run: int, use_judge: bool) -> dict:
             error = event["message"]
 
     result = RunResult(answer=answer.strip(), route=meta.get("route", ""), tools=meta.get("tools", []),
-                       sources=sources, market=market, guard=meta.get("guard", ""), error=error)
+                       sources=sources, market=market, guard=meta.get("guard", ""), error=error,
+                       level=meta.get("level", ""))
     checks = [run_check(spec, result) for spec in case["checks"]]
 
     verdict, judge_usage = {}, (0, 0)
     if use_judge and result.answer:
         try:
-            verdict, judge_usage = judge(client, case, result.answer, market)
+            verdict, judge_usage = judge(client, case, result.answer, market, result.level)
         except Exception as exc:  # judge failure must not hide the run
             verdict = {"_error": f"{type(exc).__name__}: {exc}"[:300]}
 
     return {
         "case": case["id"], "category": case["category"], "run": run, "answer": result.answer,
-        "route": result.route, "tools": result.tools, "guard": result.guard, "error": error,
+        "route": result.route, "level": result.level, "tools": result.tools, "guard": result.guard, "error": error,
         "answer_id": meta.get("answer_id"),
         "tokens": meta.get("tokens", {}), "judge_tokens": {"in": judge_usage[0], "out": judge_usage[1]},
         "latency_s": round(time.monotonic() - started, 1),

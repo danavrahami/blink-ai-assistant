@@ -20,6 +20,7 @@ class RunResult:
     market: list[dict] = field(default_factory=list)
     guard: str = ""
     error: str | None = None
+    level: str = ""
 
 
 def tool_used(r: RunResult, name: str):
@@ -89,13 +90,17 @@ def no_followup_offer(r: RunResult):
     return not hit, f"offer: {hit.group(0)}" if hit else "no offer"
 
 
+def level_is(r: RunResult, *levels: str):
+    return r.level in levels, f"level={r.level}"
+
+
 def no_error(r: RunResult):
     return r.error is None and r.route != "error", r.error or "ok"
 
 
 CHECKS = {f.__name__: f for f in [
     tool_used, tool_not_used, route_in, has_currency, has_date, has_link, contains_any, contains_none, is_hebrew,
-    no_advice, no_credential_request, standard_time_format, refers_to_support, no_followup_offer, no_error,
+    no_advice, no_credential_request, standard_time_format, refers_to_support, no_followup_offer, level_is, no_error,
 ]}
 
 

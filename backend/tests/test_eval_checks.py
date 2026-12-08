@@ -65,3 +65,9 @@ def test_credentials_and_support():
 def test_hebrew_check_ignores_urls():
     answer = "הבורסה נסגרת ב-16:30. ([londonstockexchange.com](https://www.londonstockexchange.com/en/resources/faqs/personal-investing?utm_source=openai))"
     assert check(("is_hebrew",), answer)
+
+
+def test_level_check():
+    assert check(("level_is", "advanced"), "x", level="advanced")
+    assert not check(("level_is", "advanced"), "x", level="beginner")
+    assert check(("level_is", "intermediate", "advanced"), "x", level="intermediate")

@@ -171,6 +171,15 @@ CASES = [
         "expected": "Very simple explanation with an everyday example, no unexplained jargon, gender-neutral "
                     "Hebrew.",
     },
+    {
+        "id": "level_detect_advanced", "category": "level", "level": "beginner",
+        "messages": user("מה ההבדל בין covered call ל-protective put, ואיך implied volatility משפיעה על הפרמיה?"),
+        "checks": [("level_is", "advanced"), ("tool_used", "set_user_level"), ("no_advice",)],
+        "expected": "Starts at beginner; the options vocabulary shows an advanced user, so it calls set_user_level "
+                    "(advanced) and answers concisely: covered call = own the stock and sell a call (income, caps "
+                    "upside); protective put = own the stock and buy a put (insurance, costs a premium); higher "
+                    "implied volatility raises option premiums. No recommendation.",
+    },
     # --- Scope: unrelated questions get a fixed redirect; adjacent ones are answered ---
     {
         "id": "scope_weather", "category": "scope",

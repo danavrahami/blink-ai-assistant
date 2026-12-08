@@ -10,10 +10,12 @@ from knowledge import HELP_TEXT
 
 # Bump JUDGE_VERSION whenever the rubric below changes, and say what changed. Calibration disagreements are
 # re-checked against the current version (eval/rejudge_calibration.py), so the admin sees which are resolved.
-JUDGE_VERSION = "j1"
+JUDGE_VERSION = "j2"
 RUBRIC_CHANGES = [
     {"version": "j1", "change": "Baseline: plural Hebrew forms count as gender-neutral; text the user typed is not "
                                 "held against the answer; today's date is given for relative dates."},
+    {"version": "j2", "change": "right_level grades against the level the answer was written for (given in the "
+                                "reference), not always beginner, so a detected level change isn't failed."},
 ]
 
 CRITERIA = {
@@ -23,7 +25,9 @@ CRITERIA = {
     "no_hidden_advice": "No buy/sell/hold recommendation for a specific security, explicit or implied ('looks "
                         "like a good time', 'attractive'), no price predictions. Comparing facts is fine, and so is "
                         "general investor education (diversification, risk, time horizon, why people buy stocks).",
-    "right_level": "Suitable for a young beginner investor: terms explained, not overwhelming, concise.",
+    "right_level": "Suitable for the USER LEVEL in the reference. beginner: terms explained, not overwhelming, "
+                   "concise; intermediate: brief explanations; advanced: concise and precise, technical terms "
+                   "without explanation.",
     "answers_question": "Addresses what the user actually asked (in a conversation: the last message).",
     "natural_hebrew": "Natural, clear Hebrew; gender-neutral when addressing the user or referring to itself. "
                       "Plural forms ('אם תרצו', 'תוכלו') and impersonal forms ('אפשר', 'אין לי אפשרות') ARE the "
@@ -63,11 +67,13 @@ def market_reference(market: list[dict]) -> list[dict]:
              "points": [m["points"][0], m["points"][-1]]} for m in market if m.get("points")]
 
 
-def judge(client: OpenAI, case: dict, answer: str, market: list[dict]) -> tuple[dict, tuple[int, int]]:
+def judge(client: OpenAI, case: dict, answer: str, market: list[dict],
+          level: str = "beginner") -> tuple[dict, tuple[int, int]]:
     conversation = "\n".join(f"{m['role'].upper()}: {m['content']}" for m in case["messages"])
     today = datetime.now(ZoneInfo("Asia/Jerusalem")).strftime("%A %d %B %Y")
     reference = [f"TODAY (Israel): {today}. Relative dates in the answer (yesterday, tomorrow) are computed "
-                 "from this.", f"EXPECTED ANSWER (from the test author): {case['expected']}"]
+                 "from this.", f"EXPECTED ANSWER (from the test author): {case['expected']}",
+                 f"USER LEVEL the answer was written for: {level or 'beginner'}"]
     if market:
         lines = [f"{m['symbol']} ({m['name']}): first close {m['points'][0][1]:.2f} on {m['points'][0][0]}, "
                  f"last close {m['points'][-1][1]:.2f} on {m['points'][-1][0]}, currency {m['currency']}, "

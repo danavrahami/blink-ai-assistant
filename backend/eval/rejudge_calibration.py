@@ -34,7 +34,7 @@ def main() -> None:
             continue  # already checked with this rubric
         case = by_id.get(item["case"]) or {"messages": [{"role": "user", "content": item["question"]}],
                                            "expected": item["expected"]}
-        verdict, _usage = judge(client, case, item["answer"], item.get("market", []))
+        verdict, _usage = judge(client, case, item["answer"], item.get("market", []), item.get("level", "beginner"))
         item["rejudged"] = {"version": JUDGE_VERSION, "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                             "judge": {c: {"pass": verdict[c]["pass"], "reason": verdict[c]["reason"]} for c in CRITERIA}}
         done += 1
