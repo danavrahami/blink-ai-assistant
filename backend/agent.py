@@ -243,7 +243,7 @@ def run_chat(messages: list[dict], level: str = "beginner", device_id: str | Non
                 tokens_in, tokens_out = tokens_in + used[0], tokens_out + used[1]
                 yield {"type": "replace", "text": answer}
 
-        neutral = guard.neutralize_self_reference(answer)
+        neutral = guard.strip_trailing_offer(guard.neutralize_self_reference(answer))
         if neutral != answer:
             answer = neutral
             yield {"type": "replace", "text": answer}

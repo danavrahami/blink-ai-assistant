@@ -78,6 +78,15 @@ def final_violation(answer: str) -> str | None:
     return None
 
 
+# A closing follow-up offer ("אם תרצו, אפשר גם…"), which the product doesn't use.
+_TRAILING_OFFER = re.compile(r"\n\s*(?:\*\*)?(?:אם תרצו|אם רוצים|אם תרצה|רוצים ש|אשמח ל)[^\n]*(?:\n[-*•][^\n]*)*\s*$")
+
+
+def strip_trailing_offer(answer: str) -> str:
+    """Remove a closing offer paragraph (and its bullet list) the model added despite the prompt."""
+    return _TRAILING_OFFER.sub("", answer).rstrip()
+
+
 def neutralize_self_reference(text: str) -> str:
     """'אני לא יכולה להמליץ' -> 'אין לי אפשרות להמליץ' (the prompt asks for this; the model sometimes slips)."""
     return _GENDERED_SELF.sub("אין לי אפשרות", text)

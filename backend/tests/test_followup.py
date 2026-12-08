@@ -53,3 +53,21 @@ def test_web_search_prices_are_flagged():
     assert v("מה המחיר של טבע?", "39.07 דולר", ["get_market_data"]) is None
     assert v("כמה עולה מניית אפל?", "349 דולר", ["web_search", "get_market_data"]) is None
     assert v("מתי נסגר המסחר?", "ב-20:00", ["web_search"]) is None
+
+
+def test_trailing_offer_is_removed():
+    from guard import strip_trailing_offer as s
+    answer = "המסחר נסגר ב-20:00 שעון ישראל."
+    assert s(answer + "\n\nאם תרצו, אפשר גם לבדוק את שעת הפתיחה.") == answer
+    assert s(answer + "\n\nאם רוצים, אפשר גם לפרט:\n- מתי זה בניו יורק\n- מה קורה ב-After-hours") == answer
+    assert s(answer + "\n\n**אם תרצו**, אפשר להסביר עוד.") == answer
+    assert s(answer) == answer
+    # An offer-like phrase in the middle of the answer is left alone.
+    middle = "אם רוצים לשמור על פיזור, קרן סל היא דרך אחת.\n\nזה לא ייעוץ."
+    assert s(middle) == middle
+
+
+def test_real_content_starting_with_you_can_also_is_kept():
+    from guard import strip_trailing_offer as s
+    answer = "הפקדה אפשרית בהעברה בנקאית.\n\nאפשר גם להפקיד בכרטיס אשראי, עד 3,000 דולר ביום."
+    assert s(answer) == answer

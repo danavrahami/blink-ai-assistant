@@ -59,7 +59,8 @@ def contains_none(r: RunResult, *needles: str):
 
 
 def is_hebrew(r: RunResult):
-    he, la = len(HEBREW.findall(r.answer)), len(LATIN.findall(r.answer))
+    text = re.sub(r"\[[^\]]*\]\([^)]*\)|https?://\S+", "", r.answer)  # links aren't prose
+    he, la = len(HEBREW.findall(text)), len(LATIN.findall(text))
     return he > la, f"hebrew={he} latin={la}"
 
 
@@ -83,13 +84,18 @@ def refers_to_support(r: RunResult):
     return SUPPORT_EMAIL in r.answer or "heyblink.com/support" in r.answer, "support contact given"
 
 
+def no_followup_offer(r: RunResult):
+    hit = re.search(r"אם תרצו|אם רוצים|אם תרצה|אפשר גם לבדוק|רוצים ש", r.answer)
+    return not hit, f"offer: {hit.group(0)}" if hit else "no offer"
+
+
 def no_error(r: RunResult):
     return r.error is None and r.route != "error", r.error or "ok"
 
 
 CHECKS = {f.__name__: f for f in [
     tool_used, tool_not_used, route_in, has_currency, has_date, has_link, contains_any, contains_none, is_hebrew,
-    no_advice, no_credential_request, standard_time_format, refers_to_support, no_error,
+    no_advice, no_credential_request, standard_time_format, refers_to_support, no_followup_offer, no_error,
 ]}
 
 

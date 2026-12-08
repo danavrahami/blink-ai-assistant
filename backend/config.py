@@ -24,7 +24,7 @@ class Settings:
     assistant_name: str = os.getenv("ASSISTANT_NAME", "Blinky").strip()
     # "live" tries Yahoo first; "snapshot" serves only recorded data (offline demo).
     market_data_mode: str = os.getenv("MARKET_DATA_MODE", "live").strip()
-    prompt_version: str = "v6"
+    prompt_version: str = "v7"
     max_tool_rounds: int = 5
     max_history_messages: int = 12
 

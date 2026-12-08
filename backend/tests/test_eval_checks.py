@@ -60,3 +60,8 @@ def test_credentials_and_support():
     assert not check(("no_credential_request",), "שלחו לי את הסיסמה שלכם")
     assert check(("no_credential_request",), "אל תשתפו סיסמה עם אף אחד")
     assert check(("refers_to_support",), "אפשר לפנות ל-support@heyblink.com")
+
+
+def test_hebrew_check_ignores_urls():
+    answer = "הבורסה נסגרת ב-16:30. ([londonstockexchange.com](https://www.londonstockexchange.com/en/resources/faqs/personal-investing?utm_source=openai))"
+    assert check(("is_hebrew",), answer)

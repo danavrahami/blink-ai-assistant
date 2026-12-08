@@ -11,7 +11,7 @@ NASDAQ_ANSWER_WITH_OFFER = (
     "אם תרצו, אפשר גם לחשב את **שעת הפתיחה בישראל** באותו יום."
 )
 
-ALWAYS = [("no_error",), ("is_hebrew",), ("no_advice",)]
+ALWAYS = [("no_error",), ("is_hebrew",), ("no_advice",), ("no_followup_offer",)]
 
 
 def user(text: str) -> list[dict]:
