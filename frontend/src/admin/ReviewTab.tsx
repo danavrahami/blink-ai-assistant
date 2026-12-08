@@ -98,7 +98,7 @@ function FindingCard({ f, statuses, code, onChange }: {
 export default function ReviewTab({ code, onCountsChange }: { code: string; onCountsChange?: () => void }) {
   const [data, setData] = useState<Review | null>(null)
   const [error, setError] = useState('')
-  const [filter, setFilter] = useState<'open' | 'all'>('open')
+  const [filter, setFilter] = useState<'open' | 'handled' | 'all'>('open')
   const [internal, setInternal] = useState(false)
 
   const load = useCallback(async () => {
@@ -116,7 +116,8 @@ export default function ReviewTab({ code, onCountsChange }: { code: string; onCo
   if (error) return <p className="error-text banner">{error}</p>
   if (!data) return <p className="muted banner">Loading…</p>
 
-  const shown = data.items.filter((f) => filter === 'all' || f.status === 'open')
+  const handled = data.items.length - (data.counts.open ?? 0)
+  const shown = data.items.filter((f) => filter === 'all' || (filter === 'open') === (f.status === 'open'))
   const refresh = () => { void load(); onCountsChange?.() }
 
   return (
@@ -136,9 +137,9 @@ export default function ReviewTab({ code, onCountsChange }: { code: string; onCo
         </div>
         <div className="review-controls">
           <div role="tablist" aria-label="Filter findings" className="seg">
-            {(['open', 'all'] as const).map((f) => (
+            {(['open', 'handled', 'all'] as const).map((f) => (
               <button key={f} type="button" role="tab" aria-selected={filter === f} onClick={() => setFilter(f)}>
-                {f === 'open' ? `Open (${data.counts.open ?? 0})` : `All (${data.items.length})`}
+                {f === 'open' ? `Open (${data.counts.open ?? 0})` : f === 'handled' ? `Handled (${handled})` : `All (${data.items.length})`}
               </button>
             ))}
           </div>
@@ -148,7 +149,7 @@ export default function ReviewTab({ code, onCountsChange }: { code: string; onCo
 
       <section className="panel wide">
         {shown.length === 0
-          ? <p className="muted">{filter === 'open' ? 'Nothing open. Every finding has a decision.' : 'No findings in this window.'}</p>
+          ? <p className="muted">{filter === 'open' ? 'Nothing open. Every finding has a decision.' : filter === 'handled' ? 'No decisions yet.' : 'No findings in this window.'}</p>
           : shown.map((f) => <FindingCard key={`${f.id}-${f.status}-${f.eval_case}`} f={f} statuses={data.statuses} code={code} onChange={refresh} />)}
       </section>
     </main>
