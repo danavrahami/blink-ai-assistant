@@ -20,6 +20,13 @@ const KIND_HINT: Record<Kind, string> = {
   error: 'The answer failed',
   tool_error: 'A tool returned no data',
 }
+const STATUS_HINT: Record<string, string> = {
+  open: 'No decision yet. Only these count as open findings.',
+  fixed: 'Fixed in code, prompt or help file; ideally added to the evaluation set.',
+  content: 'Answer was right, but Blink’s help content is missing or outdated.',
+  wont_fix: 'Checked and left as is on purpose, e.g. a 👎 for refusing to say “buy”.',
+  test: 'From someone testing, not a real user.',
+}
 const time = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
 const plain = (md: string) => md.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|__/g, '')
 
@@ -119,10 +126,11 @@ export default function ReviewTab({ code, onCountsChange }: { code: string; onCo
           <h2>Review</h2>
           <p>Findings from real usage in the last 30 days. Give each a decision; turn the ones worth keeping into evaluation cases, so the same problem is tested on every future change.</p>
         </header>
-        <div className="tiles">
+        <div className="tiles status-tiles">
           {Object.entries(data.statuses).map(([k, v]) => (
             <div key={k} className={`tile ${k === 'open' && data.counts[k] ? 'warn' : ''}`}>
               <div className="tile-label">{v}</div><div className="tile-value">{data.counts[k] ?? 0}</div>
+              {STATUS_HINT[k] && <div className="tile-note">{STATUS_HINT[k]}</div>}
             </div>
           ))}
         </div>

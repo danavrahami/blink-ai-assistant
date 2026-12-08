@@ -85,7 +85,7 @@ def findings(days: int = 30, include_internal: bool = False) -> dict:
         answers = [dict(r) for r in conn.execute(
             f"SELECT a.* FROM answers a WHERE a.ts >= ? {internal} ORDER BY a.ts DESC", params)]
         tool_errors = [dict(r) for r in conn.execute(
-            f"SELECT t.*, a.question, a.prompt_version, a.device_id FROM tool_calls t JOIN answers a "
+            f"SELECT t.*, a.question, a.answer, a.prompt_version, a.device_id FROM tool_calls t JOIN answers a "
             f"ON a.id = t.answer_id WHERE t.ok = 0 AND t.ts >= ? {internal} ORDER BY t.ts DESC", params)]
         triage = {r["finding_id"]: dict(r) for r in conn.execute("SELECT * FROM triage")}
 
@@ -117,7 +117,7 @@ def findings(days: int = 30, include_internal: bool = False) -> dict:
             route="blink_site_search", prompt_version=g["prompt_version"], detail=f"asked {g['count']}×")
 
     for t in tool_errors:
-        add(f"tool:{t['id']}", "tool_error", ts=t["ts"], question=t["question"], answer="",
+        add(f"tool:{t['id']}", "tool_error", ts=t["ts"], question=t["question"], answer=t["answer"] or "",
             route=t["tool"], prompt_version=t["prompt_version"], detail=f"{t['error']} · {t['args']}")
 
     items.sort(key=lambda i: i["ts"], reverse=True)

@@ -28,7 +28,7 @@ def test_findings_collect_thumbs_down_gaps_errors_and_tool_errors(temp_store):
     log("a2", route="blink_site_search", question="איך מחליפים טלפון?")
     log("a3", route="blink_site_search", question="איך מחליפים טלפון?")
     log("a4", route="error", error="Timeout")
-    log("a5", route="market_data")
+    log("a5", route="market_data", answer="SNP isn't a US ticker; the S&P 500 is tracked by SPY.")
     monitoring.log_tool_call("a5", "get_market_data", {"symbol": "SNP"}, False, 10, None, "not_found")
     log("a6", device_id="eval", route="error", error="hidden")  # evaluation traffic is hidden by default
 
@@ -37,6 +37,8 @@ def test_findings_collect_thumbs_down_gaps_errors_and_tool_errors(temp_store):
     assert kinds == ["error", "help_gap", "thumbs_down", "tool_error"]
     gap = next(i for i in data["items"] if i["kind"] == "help_gap")
     assert gap["detail"] == "asked 2×"
+    tool = next(i for i in data["items"] if i["kind"] == "tool_error")
+    assert tool["answer"].startswith("SNP isn't a US ticker")  # the reviewer sees what the user got
     assert data["counts"]["open"] == 4
     assert len(review.findings(include_internal=True)["items"]) == 5
 
@@ -52,7 +54,7 @@ def test_triage_status_and_note_are_saved(temp_store):
 
 
 def test_add_eval_case_writes_a_case_and_marks_the_finding(temp_store):
-    log("a5", route="market_data")
+    log("a5", route="market_data", answer="SNP isn't a US ticker; the S&P 500 is tracked by SPY.")
     monitoring.log_tool_call("a5", "get_market_data", {"symbol": "SNP"}, False, 10, None, "not_found")
     finding = review.findings()["items"][0]
     case = review.add_eval_case(finding["id"], "איך הלך ה-S&P 500?", "Uses SPY or VOO, explains the index.", "tool_error")
