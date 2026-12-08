@@ -57,7 +57,10 @@
 .wide { grid-column: 1 / -1; }
 @media (max-width: 860px) { .grid { grid-template-columns: minmax(0, 1fr); padding: 16px; } }
 
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+/* All eight tiles in one row on a desktop; they wrap on narrower screens */
+.tiles { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 1100px) { .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .tile { background: var(--a-card); border-radius: 14px; padding: 14px 16px; border-top: 4px solid var(--a-green); }
 .tile.warn { border-top-color: var(--a-yellow); }
 .tile.bad { border-top-color: var(--a-red); }
@@ -150,8 +153,13 @@
 @media (max-width: 760px) { .cal-row { grid-template-columns: 1fr auto; } .cal-row .small { grid-column: 1 / -1; } }
 
 /* Open-findings tile links to Review */
-.tile-link { text-align: left; border: 0; border-top: 4px solid var(--a-green); cursor: pointer; font: inherit; }
-.tile-link.warn { border-top-color: var(--a-yellow); }
+/* Selectors outrank the generic button rule, so these tiles match the others */
+.tiles button.tile-link {
+  display: flex; flex-direction: column; justify-content: flex-start; text-align: left;
+  border: 0; border-top: 4px solid var(--a-green); border-radius: 14px; padding: 14px 16px;
+  cursor: pointer; font: inherit; color: inherit;
+}
+.tiles button.tile-link.warn { border-top-color: var(--a-yellow); }
 .tile-link:hover { box-shadow: 0 0 0 2px var(--a-yellow); }
 
 /* Review tab */
