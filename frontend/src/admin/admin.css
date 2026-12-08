@@ -40,8 +40,10 @@
 .error-text { color: var(--a-red); }
 .banner { padding: 0 24px; }
 
+/* Header and tabs stay visible while the page scrolls. */
+.admin-sticky { position: sticky; top: 0; z-index: 2; background: var(--a-bg); }
 .admin-top {
-  position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
+  display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
   justify-content: space-between; padding: 12px 24px; background: var(--a-yellow);
 }
 .admin-top .brand { display: flex; gap: 10px; align-items: center; }
@@ -137,7 +139,7 @@
 @media (prefers-reduced-motion: reduce) { .avatar-btn img.spin { animation-duration: 1ms; } }
 
 /* Tabs */
-.admin-tabs { display: flex; gap: 4px; padding: 0 24px; max-width: 1280px; margin: 12px auto 0; border-bottom: 1px solid var(--a-line); }
+.admin-tabs { display: flex; gap: 4px; padding: 0 24px; max-width: 1280px; margin: 0 auto; padding-top: 12px; border-bottom: 1px solid var(--a-line); }
 .admin-tabs button { border: 0; background: none; border-radius: 0; padding: 10px 14px; font-weight: 600; color: var(--a-muted); border-bottom: 3px solid transparent; margin-bottom: -1px; }
 .admin-tabs button[aria-selected="true"] { color: var(--a-text); border-bottom-color: var(--a-yellow); }
 

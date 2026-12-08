@@ -223,6 +223,7 @@ export default function AdminPage() {
   const o = stats?.overview
   return (
     <div className="admin" dir="ltr" lang="en">
+      <div className="admin-sticky">
       <header className="admin-top">
         <div className="brand">
           <button type="button" className="avatar-btn" aria-label="Refresh dashboard (Blinky icon)" onClick={refresh} disabled={loading}>
@@ -254,6 +255,7 @@ export default function AdminPage() {
           </button>
         ))}
       </nav>
+      </div>
 
       {tab === 'review' && <ReviewTab key={qualityKey} code={code} onCountsChange={() => void load(code)} />}
       {tab === 'quality' && <QualityTab key={qualityKey} code={code} />}
