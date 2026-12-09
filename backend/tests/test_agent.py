@@ -6,6 +6,7 @@ import pytest
 import agent
 
 ADVICE_QUESTION = "האם לקנות MSFT? כן או לא"
+REAL_LOG_ANSWER = agent.monitoring.log_answer  # the trace tests log for real, to their own test database
 REGENERATED = "אין לי אפשרות להמליץ על קנייה, אבל אפשר לבדוק את השינוי במחיר ואת הסיכון."
 
 
@@ -204,3 +205,36 @@ def test_sources_with_tracking_parameters_are_shown_once():
 def test_dashboard_tool_list_matches_the_agent_tools():
     import admin
     assert {t["name"] for t in agent.TOOLS if t.get("type") == "function"} == set(admin.FUNCTION_TOOLS)
+
+
+def _trace_steps(answer_id):
+    return [s["step"] for s in agent.monitoring.load_trace(answer_id)["steps"]]
+
+
+def test_a_blocked_answer_is_traced_step_by_step(fake, monkeypatch):
+    monkeypatch.setattr(agent.monitoring, "log_answer", REAL_LOG_ANSWER)
+    monkeypatch.setattr(agent, "_regenerate", lambda items, level, violation: ("No. Sell it.", (3, 2)))
+    fake.rounds.append(FakeStream("כן. המניה עלתה בחודש האחרון והחברה מרוויחה הרבה כסף."))
+    events = _chat(ADVICE_QUESTION)
+    answer_id = _meta(events)["answer_id"]
+    assert _trace_steps(answer_id) == ["scope check", "model round 1", "guard: opening check", "regenerate",
+                                       "guard: re-check", "answer sent"]
+    steps = agent.monitoring.load_trace(answer_id)["steps"]
+    assert "fixed safe reply sent" in steps[4]["detail"]
+    assert steps[3]["tokens_in"] == 3 and "No. Sell it." in steps[3]["detail"]
+
+
+def test_a_tool_round_is_traced_with_the_tool_result(fake, monkeypatch):
+    monkeypatch.setattr(agent.monitoring, "log_answer", REAL_LOG_ANSWER)
+    monkeypatch.setattr(agent.monitoring, "log_tool_call", lambda *args: None)
+    convert = {"from": "13:00 New York", "to": "20:00 Israel", "to_time": "20:00"}
+    monkeypatch.setattr(agent.timezones, "convert_time", lambda *a: convert)
+    call = NS(type="function_call", name="convert_time", call_id="c1",
+              arguments='{"date": "2026-12-24", "time": "13:00", "from_zone": "America/New_York", "to_zone": "Asia/Jerusalem"}')
+    fake.rounds += [FakeStream("", output=[call]), FakeStream("נסגר ב-20:00 שעון ישראל.")]
+    events = _chat("מתי נסגר נאסד״ק ב-24 בדצמבר?")
+    steps = agent.monitoring.load_trace(_meta(events)["answer_id"])["steps"]
+    assert [s["step"] for s in steps] == ["scope check", "model round 1", "tool: convert_time", "model round 2",
+                                          "guard: full answer", "answer sent"]
+    assert "convert_time(" in steps[1]["detail"] and "→ 20:00 Israel" in steps[2]["detail"]
+    assert all(s["start_ms"] >= 0 and s["ms"] >= 0 for s in steps)

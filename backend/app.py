@@ -126,6 +126,21 @@ def admin_eval_case(req: EvalCaseRequest, x_admin_code: str = Header(default="")
     return review.add_eval_case(req.finding_id, req.question, req.expected, req.category)
 
 
+@app.get("/api/admin/answers")
+def admin_answers(include_internal: bool = False, x_admin_code: str = Header(default="")):
+    _check_admin(x_admin_code)
+    return monitoring.recent_answers(30, include_internal)
+
+
+@app.get("/api/admin/trace/{answer_id}")
+def admin_trace(answer_id: str, x_admin_code: str = Header(default="")):
+    _check_admin(x_admin_code)
+    trace = monitoring.load_trace(answer_id)
+    if trace is None:
+        raise HTTPException(404, "No answer with that id.")
+    return trace
+
+
 @app.get("/api/admin/quality")
 def admin_quality(x_admin_code: str = Header(default="")):
     _check_admin(x_admin_code)

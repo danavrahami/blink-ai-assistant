@@ -62,3 +62,9 @@ def test_add_eval_case_writes_a_case_and_marks_the_finding(temp_store):
     saved = json.loads(review.ADDED_CASES.read_text(encoding="utf-8"))
     assert len(saved) == 1 and saved[0]["expected"] == "Edited expectation."
     assert review.findings()["items"][0]["eval_case"] == "review_001"
+
+
+def test_every_finding_carries_its_answer_id(temp_store):
+    log("a7", feedback="down", feedback_reason="לא נכון")
+    [item] = review.findings()["items"]
+    assert item["answer_id"] == "a7"

@@ -295,6 +295,7 @@ button:disabled { cursor: default; opacity: 0.5; }
 }
 .dev-route { font-family: var(--font); font-weight: 700; color: var(--purple); }
 .dev-guard { color: var(--red); }
+.dev-info a { color: var(--purple); }
 .dev-flag { font: 11px ui-monospace, Menlo, monospace; color: var(--purple); margin-inline-start: 6px; }
 
 /* Composer */

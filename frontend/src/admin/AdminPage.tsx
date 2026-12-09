@@ -3,10 +3,16 @@ import './admin.css'
 import OverviewTab, { type Stats } from './OverviewTab'
 import QualityTab from './QualityTab'
 import ReviewTab from './ReviewTab'
+import TraceTab from './TraceTab'
 import { AdminError, adminFetch } from './shared'
 
 const CODE_KEY = 'blinky.admin.code'
-type Tab = 'overview' | 'review' | 'quality'
+type Tab = 'overview' | 'review' | 'quality' | 'trace'
+// #review, #quality, #trace or #trace=<answer id> (the chat's developer line links there)
+const fromHash = (): [Tab, string] => {
+  const [name, id = ''] = location.hash.slice(1).split('=')
+  return [(['review', 'quality', 'trace'] as string[]).includes(name) ? (name as Tab) : 'overview', decodeURIComponent(id)]
+}
 
 export default function AdminPage() {
   const [code, setCode] = useState(() => { try { return sessionStorage.getItem(CODE_KEY) || '' } catch { return '' } })
@@ -17,13 +23,16 @@ export default function AdminPage() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [spinning, setSpinning] = useState(false)
-  const [tab, setTab] = useState<Tab>(() => (location.hash === '#quality' ? 'quality' : location.hash === '#review' ? 'review' : 'overview'))
+  const [tab, setTab] = useState<Tab>(() => fromHash()[0])
+  const [traceId, setTraceId] = useState(() => fromHash()[1])
   const [qualityKey, setQualityKey] = useState(0)
   const refresh = () => { setSpinning(true); void load(code); setQualityKey((k) => k + 1) }
-  const switchTab = (next: Tab) => {
+  const switchTab = (next: Tab, id = traceId) => {
     setTab(next)
-    try { history.replaceState(null, '', next === 'overview' ? location.pathname : `#${next}`) } catch { /* ignore */ }
+    const hash = next === 'overview' ? '' : next === 'trace' && id ? `#trace=${encodeURIComponent(id)}` : `#${next}`
+    try { history.replaceState(null, '', hash || location.pathname) } catch { /* ignore */ }
   }
+  const openTrace = (id: string) => { setTraceId(id); switchTab('trace', id) }
 
   const latest = useRef(0) // only the newest request may update the page (window or filter changed meanwhile)
   const load = useCallback(async (adminCode: string) => {
@@ -98,15 +107,16 @@ export default function AdminPage() {
       </header>
 
       <nav className="admin-tabs" role="tablist" aria-label="Dashboard sections">
-        {(['overview', 'review', 'quality'] as const).map((t) => (
+        {(['overview', 'review', 'quality', 'trace'] as const).map((t) => (
           <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => switchTab(t)}>
-            {t === 'overview' ? 'Overview' : t === 'review' ? `Findings${o?.open_findings ? ` (${o.open_findings})` : ''}` : 'Calibrate LLM Judge'}
+            {t === 'overview' ? 'Overview' : t === 'review' ? `Findings${o?.open_findings ? ` (${o.open_findings})` : ''}` : t === 'quality' ? 'Calibrate LLM Judge' : 'Trace'}
           </button>
         ))}
       </nav>
       </div>
 
-      {tab === 'review' && <ReviewTab key={qualityKey} code={code} onCountsChange={() => void load(code)} />}
+      {tab === 'review' && <ReviewTab key={qualityKey} code={code} onCountsChange={() => void load(code)} onOpenTrace={openTrace} />}
+      {tab === 'trace' && <TraceTab key={qualityKey} code={code} answerId={traceId} onSelect={openTrace} />}
       {tab === 'quality' && <QualityTab key={qualityKey} code={code} />}
 
       {tab === 'overview' && error && <p className="error-text banner">{error}</p>}

@@ -121,6 +121,7 @@ export function DevInfo({ meta }: { meta: AnswerMeta }) {
       <span>{(meta.latency_ms / 1000).toFixed(1)}s</span>
       <span className={meta.guard === 'pass' ? '' : 'dev-guard'}>guard: {meta.guard}</span>
       <span>{meta.model} · {meta.prompt_version}</span>
+      <a href={`/admin#trace=${encodeURIComponent(meta.answer_id)}`} target="_blank" rel="noopener noreferrer">trace</a>
     </div>
   )
 }

@@ -61,6 +61,18 @@ CREATE TABLE IF NOT EXISTS triage (
     note TEXT,
     updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS trace_steps (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    answer_id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    step TEXT NOT NULL,
+    start_ms INTEGER,
+    ms INTEGER,
+    detail TEXT,
+    tokens_in INTEGER,
+    tokens_out INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_trace_answer ON trace_steps(answer_id);
 CREATE INDEX IF NOT EXISTS idx_answers_ts ON answers(ts);
 CREATE INDEX IF NOT EXISTS idx_tool_calls_answer ON tool_calls(answer_id);
 """
@@ -148,3 +160,42 @@ def load_calibration() -> dict[str, dict]:
         rows = conn.execute("SELECT key, verdicts, comment, updated_at FROM calibration").fetchall()
     return {r["key"]: {"verdicts": json.loads(r["verdicts"]), "comment": r["comment"] or "",
                        "updated_at": r["updated_at"]} for r in rows}
+
+
+def log_trace(answer_id: str, steps: list[dict]) -> None:
+    with lock, connect() as conn:
+        conn.executemany(
+            "INSERT INTO trace_steps (answer_id, seq, step, start_ms, ms, detail, tokens_in, tokens_out) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            [(answer_id, i, s["step"], s["start_ms"], s["ms"], s["detail"], s["tokens_in"], s["tokens_out"])
+             for i, s in enumerate(steps)],
+        )
+
+
+def load_trace(answer_id: str) -> dict | None:
+    """The answer, its trace steps and its tool calls; None if no answer has that id."""
+    with lock, connect() as conn:
+        answer = conn.execute("SELECT * FROM answers WHERE id = ?", (answer_id,)).fetchone()
+        if not answer:
+            return None
+        steps = [dict(r) for r in conn.execute(
+            "SELECT step, start_ms, ms, detail, tokens_in, tokens_out FROM trace_steps WHERE answer_id = ? "
+            "ORDER BY seq", (answer_id,))]
+        calls = [dict(r) for r in conn.execute(
+            "SELECT ts, tool, args, ok, latency_ms, data_mode, error FROM tool_calls WHERE answer_id = ? ORDER BY ts",
+            (answer_id,))]
+    a = dict(answer)
+    for field in ("sources", "tools"):
+        a[field] = json.loads(a[field] or "[]")
+    return {"answer": a, "steps": steps, "tool_calls": calls}
+
+
+def recent_answers(limit: int = 30, include_internal: bool = False) -> list[dict]:
+    """The latest answers, newest first, for picking one to trace."""
+    internal, params = internal_filter(include_internal)
+    with lock, connect() as conn:
+        rows = conn.execute(
+            f"SELECT id, ts, device_id, question, route, guard, latency_ms, error FROM answers WHERE 1 = 1 {internal} "
+            "ORDER BY ts DESC LIMIT ?", params + [limit])
+        return [dict(r) for r in rows]
+

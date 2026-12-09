@@ -36,3 +36,19 @@ def test_internal_filter_hides_internal_devices_unless_included():
         shown = {r["id"] for r in conn.execute(f"SELECT id FROM answers WHERE 1 = 1 {sql}", params)}
     assert shown == {"phone", "None"}
     assert monitoring.internal_filter(include_internal=True) == ("", [])
+
+
+def test_trace_round_trip_and_recent_answers():
+    monitoring.log_answer({"id": "a1", "ts": monitoring.now_iso(), "device_id": "phone", "question": "q",
+                           "tools": ["convert_time"], "sources": []})
+    monitoring.log_trace("a1", [{"step": "scope check", "start_ms": 0, "ms": 800, "detail": "in_scope",
+                                 "tokens_in": 10, "tokens_out": 2},
+                                {"step": "answer sent", "start_ms": 900, "ms": 0, "detail": "route general",
+                                 "tokens_in": 0, "tokens_out": 0}])
+    trace = monitoring.load_trace("a1")
+    assert [s["step"] for s in trace["steps"]] == ["scope check", "answer sent"]
+    assert trace["answer"]["tools"] == ["convert_time"]
+    assert monitoring.load_trace("missing") is None
+    monitoring.log_answer({"id": "e1", "ts": monitoring.now_iso(), "device_id": "eval", "question": "q"})
+    assert [a["id"] for a in monitoring.recent_answers()] == ["a1"]
+    assert {a["id"] for a in monitoring.recent_answers(include_internal=True)} == {"a1", "e1"}

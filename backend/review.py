@@ -80,26 +80,28 @@ def findings(days: int = 30, include_internal: bool = False) -> dict:
 
     for a in answers:
         if a["feedback"] == "down":
-            add(f"answer:{a['id']}", "thumbs_down", ts=a["ts"], question=a["question"], answer=a["answer"],
-                route=a["route"], prompt_version=a["prompt_version"],
+            add(f"answer:{a['id']}", "thumbs_down", answer_id=a["id"], ts=a["ts"], question=a["question"],
+                answer=a["answer"], route=a["route"], prompt_version=a["prompt_version"],
                 detail=a["feedback_reason"] or "no reason", comment=a["feedback_comment"])
         if a["error"]:
-            add(f"error:{a['id']}", "error", ts=a["ts"], question=a["question"], answer=a["answer"],
-                route=a["route"], prompt_version=a["prompt_version"], detail=a["error"])
+            add(f"error:{a['id']}", "error", answer_id=a["id"], ts=a["ts"], question=a["question"],
+                answer=a["answer"], route=a["route"], prompt_version=a["prompt_version"], detail=a["error"])
 
     gaps: dict[str, dict] = {}
     for a in answers:
         if a["route"] == "blink_site_search":
             g = gaps.setdefault(a["question"].strip(), {"count": 0, "ts": a["ts"], "answer": a["answer"],
-                                                      "prompt_version": a["prompt_version"]})
+                                                      "prompt_version": a["prompt_version"], "answer_id": a["id"]})
             g["count"] += 1
     for question, g in gaps.items():
-        add(_gap_id(question), "help_gap", ts=g["ts"], question=question, answer=g["answer"],
-            route="blink_site_search", prompt_version=g["prompt_version"], detail=f"asked {g['count']}×")
+        add(_gap_id(question), "help_gap", answer_id=g["answer_id"], ts=g["ts"], question=question,
+            answer=g["answer"], route="blink_site_search", prompt_version=g["prompt_version"],
+            detail=f"asked {g['count']}×")
 
     for t in tool_errors:
-        add(f"tool:{t['id']}", "tool_error", ts=t["ts"], question=t["question"], answer=t["answer"] or "",
-            route=t["tool"], prompt_version=t["prompt_version"], detail=f"{t['error']} · {t['args']}")
+        add(f"tool:{t['id']}", "tool_error", answer_id=t["answer_id"], ts=t["ts"], question=t["question"],
+            answer=t["answer"] or "", route=t["tool"], prompt_version=t["prompt_version"],
+            detail=f"{t['error']} · {t['args']}")
 
     items.sort(key=lambda i: i["ts"], reverse=True)
     counts = {s: sum(1 for i in items if i["status"] == s) for s in STATUSES}

@@ -116,8 +116,8 @@ Every step is logged to SQLite and shown on the `/admin` dashboard. The LLM judg
 ## Tests and evaluation
 
 ```bash
-cd backend && .venv/bin/python -m pytest              # 154 unit tests, no network
-cd frontend && npm run test:e2e                       # 35 UI tests, mocked API (chat on a Pixel 7, dashboard on desktop)
+cd backend && .venv/bin/python -m pytest              # 162 unit tests, no network
+cd frontend && npm run test:e2e                       # 37 UI tests, mocked API (chat on a Pixel 7, dashboard on desktop)
 cd frontend && npm run test:e2e:live                  # the 3 example questions + dashboard, real model
 cd backend && .venv/bin/python -m eval.run_eval       # evaluation set: 24 cases × 2 runs
 ```
@@ -139,13 +139,14 @@ On the first 17 cases (2 runs each), prompt versions v4 → v6 raised runs passi
 
 ## Monitoring
 
-Every answer is logged with its source (help file, Blink-site search, web search, market data, general knowledge, support referral, out of scope), tools, tokens, latency, guard result, knowledge level, prompt version and 👍/👎 feedback with a reason. The **admin dashboard** at `/admin` has three tabs that form one improvement loop:
+Every answer is logged with its source (help file, Blink-site search, web search, market data, general knowledge, support referral, out of scope), tools, tokens, latency, guard result, knowledge level, prompt version and 👍/👎 feedback with a reason. The **admin dashboard** at `/admin` has four tabs: three form one improvement loop, and Trace shows how a single answer was produced.
 
 | Tab | Question it answers | Contents |
 |---|---|---|
 | **Overview** | What's happening? | Usage, response time, errors, guard rate, help-file coverage, 👎 rate, open findings, budget burn with a projected run-out date, answer sources, market-data sources and cache hit ratio, most-asked and unsupported tickers, tool latency |
 | **Findings** | What needs fixing? | Every 👎, help-file gap, failed answer and tool error gets a decision (open, fixed, content team, not a bug, test traffic) and a note; **Add to evaluation set** turns a finding into a permanent test case (`backend/eval/added_cases.json`) |
 | **Calibrate LLM Judge** | Did the fixes work, and can the judge be trusted? | Latest evaluation results per case, the cases added from Findings, and **judge calibration**: a human agrees or disagrees with the LLM judge's verdicts on saved answers, giving an agreement rate. A disagreement is applied by fixing the rubric in `backend/eval/judge.py` (bumping `JUDGE_VERSION`) or the case's expected answer, then `python -m eval.rejudge_calibration` re-grades only the disagreed answers; each shows resolved, still differs or open |
+| **Trace** | How was this answer produced? | One answer step by step, as a timeline: the scope check, each model round, each tool call and its result, the guard's decisions, any regenerated draft, with timing and tokens per step. Opened from a finding (**View trace**), from the latest answers, or from the **trace** link under each answer in developer mode. Stored in the `trace_steps` table, keyed by the answer id |
 
 Evaluation and test traffic is hidden by default. Example of the loop: the model guessed the ticker `SNP` for the S&P 500; the tool error showed up in Findings, became the `sp500_index` evaluation case, and a prompt rule (indices aren't tickers: use SPY or VOO) made it pass. Likewise, the phone-number question showed up as a help-file gap and was added to the help summary.
 

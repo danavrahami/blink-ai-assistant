@@ -441,3 +441,13 @@ test('the comparison chart places each series by date, so a missing day does not
   expect(lastX(msftPath)).toBeLessThan(lastX(aapl)) // MSFT ends on the 12th, one step before AAPL
 })
 
+test('in developer mode each answer links to its trace on the admin dashboard', async ({ page }) => {
+  await mockApi(page, [HELP_ANSWER])
+  await page.goto('/?dev=1')
+  await page.locator('.suggestion').first().click()
+  await waitForAnswer(page)
+  const link = page.locator('.dev-info a', { hasText: 'trace' })
+  await expect(link).toHaveAttribute('href', '/admin#trace=test-answer-1')
+  await expect(link).toHaveAttribute('target', '_blank')
+})
+

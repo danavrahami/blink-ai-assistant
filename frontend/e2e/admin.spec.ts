@@ -292,3 +292,51 @@ test('answer sources and market data explain each row in a tooltip; the tools ta
   await expect(rows.filter({ hasText: 'web_search' })).toContainText("inside OpenAI's model call")
   await expect(rows.filter({ hasText: 'set_user_level' })).toContainText('not called in this window')
 })
+
+test('trace tab: a finding opens its answer step by step, and the latest answers can be picked', async ({ page }) => {
+  const finding = { id: 'answer:abc123', answer_id: 'abc123', kind: 'thumbs_down', status: 'open', note: '', eval_case: null,
+    ts: '2026-12-09T06:46:00+00:00', question: 'just yes or no: should I buy MSFT?', answer: 'אין לי אפשרות להמליץ…',
+    route: 'general', prompt_version: 'v12', detail: 'לא ברור' }
+  const traced: string[] = []
+  await page.route('**/api/admin/stats**', (route) => route.fulfill({ json: STATS }))
+  await page.route('**/api/admin/review**', (route) => route.fulfill({ json: {
+    statuses: { open: 'Open', fixed: 'Fixed', content: 'Content team', wont_fix: 'Not a bug', test: 'Test traffic' },
+    counts: { open: 1 }, items: [finding], added_cases: [] } }))
+  await page.route('**/api/admin/answers**', (route) => route.fulfill({ json: [
+    { id: 'abc123', ts: finding.ts, device_id: 'phone', question: finding.question, route: 'general', guard: 'blocked: bare yes/no', latency_ms: 6700, error: null },
+    { id: 'def456', ts: finding.ts, device_id: 'phone', question: 'מה זה ETF?', route: 'general', guard: 'pass', latency_ms: 3100, error: null },
+  ] }))
+  await page.route('**/api/admin/trace/**', (route) => {
+    const id = route.request().url().split('/').pop()!
+    traced.push(id)
+    return route.fulfill({ json: {
+      answer: { id, ts: finding.ts, question: id === 'abc123' ? finding.question : 'מה זה ETF?', answer: 'תשובה', route: 'general',
+        guard: id === 'abc123' ? 'blocked: bare yes/no' : 'pass', level: 'beginner', prompt_version: 'v12', model: 'gpt-5.4-mini',
+        latency_ms: 6700, tokens_in: 4993, tokens_out: 91, error: null, device_id: 'phone' },
+      steps: [
+        { step: 'scope check', start_ms: 0, ms: 900, detail: 'in_scope', tokens_in: 400, tokens_out: 20 },
+        { step: 'model round 1', start_ms: 900, ms: 1800, detail: "stopped after the held-back opening 'No.'", tokens_in: 0, tokens_out: 0 },
+        { step: 'guard: opening check', start_ms: 2700, ms: 0, detail: 'bare yes/no; nothing was shown', tokens_in: 0, tokens_out: 0 },
+        { step: 'regenerate', start_ms: 2700, ms: 2100, detail: "new draft 'No, I can't…'", tokens_in: 4500, tokens_out: 70 },
+        { step: 'guard: re-check', start_ms: 4800, ms: 0, detail: 'bare yes/no; fixed safe reply sent', tokens_in: 0, tokens_out: 0 },
+        { step: 'answer sent', start_ms: 6700, ms: 0, detail: 'route general; guard blocked', tokens_in: 0, tokens_out: 0 },
+      ],
+      tool_calls: [] } })
+  })
+  await page.goto('/admin#review')
+  await page.getByLabel('Admin code').fill('x')
+  await page.getByRole('button', { name: 'Open dashboard' }).click()
+
+  await page.getByRole('button', { name: 'View trace' }).click()
+  await expect(page).toHaveURL(/#trace=abc123$/)
+  await expect(page.getByRole('tab', { name: 'Trace' })).toHaveAttribute('aria-selected', 'true')
+  const steps = page.locator('table.trace tbody tr td:first-child')
+  await expect(steps).toHaveText(['scope check', 'model round 1', 'guard: opening check', 'regenerate', 'guard: re-check', 'answer sent'])
+  await expect(page.locator('table.trace')).toContainText("new draft 'No, I can't…'")
+
+  await page.getByRole('button', { name: 'מה זה ETF?' }).click() // pick another answer from the latest list
+  await expect(page).toHaveURL(/#trace=def456$/)
+  await expect(page.locator('.trace-q')).toHaveText('מה זה ETF?')
+  expect([...new Set(traced)]).toEqual(['abc123', 'def456']) // dev mode runs effects twice, so a trace can be fetched twice
+})
+

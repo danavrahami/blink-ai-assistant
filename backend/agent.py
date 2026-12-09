@@ -27,6 +27,7 @@ from config import settings
 from knowledge import HELP_URLS, find_urls, normalize_url
 from prompts import LEVELS, REGENERATE_NOTE, build_instructions
 from tools import blink_site, market, timezones
+from tracing import Trace, preview
 
 client = OpenAI(api_key=settings.openai_api_key)
 
@@ -167,14 +168,19 @@ def run_chat(messages: list[dict], level: str = "beginner", device_id: str | Non
     error = None
 
     scope_note = ""
+    trace = Trace()  # every step of this answer, for the admin dashboard's Trace tab
 
     disconnected = False
     latency_ms: int | None = None
     try:
         try:
+            t = trace.now()
             verdict, unrelated, level_signal, used = scope.check(messages)
             tokens_in, tokens_out = tokens_in + used[0], tokens_out + used[1]
-            if changed := scope.new_level(level, level_signal, LEVELS):
+            changed = scope.new_level(level, level_signal, LEVELS)
+            trace.add("scope check", f"{verdict}; level signal {level_signal or 'none'}"
+                      + (f" → level {changed}" if changed else ""), started=t, tokens=used)
+            if changed:
                 level = changed  # before the first model call, so the whole answer is written at the new level
                 yield {"type": "level", "level": level, "reason": "detected from the question"}
             if verdict == "mixed":
@@ -182,6 +188,7 @@ def run_chat(messages: list[dict], level: str = "beginner", device_id: str | Non
             if verdict == "out_of_scope":
                 tools_used.append("scope_check")
                 answer = OUT_OF_SCOPE_TEXT
+                trace.add("fixed redirect", "unrelated question: the agent loop and tools are skipped")
                 yield {"type": "text", "delta": answer}
                 rounds = 0
             else:
@@ -190,6 +197,7 @@ def run_chat(messages: list[dict], level: str = "beginner", device_id: str | Non
             markers = guard.CitationMarkerFilter()
             for _round in range(rounds):
                 held, released = "", False
+                t, shown_before = trace.now(), len(answer)
                 with client.responses.stream(model=settings.model, instructions=build_instructions(level) + scope_note,
                                              input=input_items,
                                              tools=TOOLS, parallel_tool_calls=True,
@@ -215,6 +223,9 @@ def run_chat(messages: list[dict], level: str = "beginner", device_id: str | Non
                         elif event.type == "response.web_search_call.in_progress":
                             yield {"type": "status", "text": STATUS_TEXT["web_search"]}
                     if violation:
+                        trace.add(f"model round {_round + 1}", f"stopped after the held-back opening {preview(held)}",
+                                  started=t)
+                        trace.add("guard: opening check", f"{violation}; nothing was shown")
                         break
                     response = stream.get_final_response()
 
@@ -222,6 +233,8 @@ def run_chat(messages: list[dict], level: str = "beginner", device_id: str | Non
                     held = guard.neutralize_self_reference(held)
                     violation = guard.opening_violation(question, held)
                     if violation:
+                        trace.add(f"model round {_round + 1}", f"short answer held back {preview(held)}", started=t)
+                        trace.add("guard: opening check", f"{violation}; nothing was shown")
                         break
                     answer += held
                     yield {"type": "text", "delta": held}
@@ -237,12 +250,24 @@ def run_chat(messages: list[dict], level: str = "beginner", device_id: str | Non
                 searched += _searched_sources(response)
 
                 calls = [o for o in response.output if o.type == "function_call"]
+                did = []  # what this round produced, for the trace
+                if answer[shown_before:]:
+                    did.append(f"text {preview(answer[shown_before:])}")
+                if web_calls:
+                    did.append(f"{web_calls} web search{'es' if web_calls > 1 else ''}")
+                if calls:
+                    did.append("calls " + ", ".join(f"{c.name}({c.arguments})" for c in calls))
+                usage = response.usage
+                trace.add(f"model round {_round + 1}", "; ".join(did) or "no output", started=t,
+                          tokens=(usage.input_tokens, usage.output_tokens) if usage else (0, 0))
                 if not calls:
                     break
                 input_items += response.output
                 for call in calls:
                     args = json.loads(call.arguments or "{}")
+                    t = trace.now()
                     output = yield from _run_tool(call, args, answer_id, sources, market_results, tools_used)
+                    trace.add(f"tool: {call.name}", _tool_summary(call.name, output), started=t)
                     if call.name == "set_user_level":
                         if args.get("level") in LEVELS and args["level"] != level:
                             level = args["level"]
@@ -256,21 +281,26 @@ def run_chat(messages: list[dict], level: str = "beginner", device_id: str | Non
             else:
                 if not answer:
                     error = f"no answer after {rounds} tool rounds"  # the model kept calling tools
+                    trace.add("no answer", error)
                     answer = GENERIC_ERROR
                     yield {"type": "text", "delta": answer}
 
             # Guard: an opening violation was caught before streaming; otherwise check the full answer.
             if not violation:
                 violation = guard.final_violation(answer) or guard.web_price_violation(question, answer, tools_used)
+                trace.add("guard: full answer", violation or "pass")
             if violation:
                 guard_result = f"regenerated: {violation}"
                 # Usually empty after an opening violation; if an earlier tool round already streamed text, replace it.
                 shown = bool(answer)
+                t = trace.now()
                 answer, used = _regenerate(input_items, level, violation)
                 tokens_in, tokens_out = tokens_in + used[0], tokens_out + used[1]
+                trace.add("regenerate", f"new draft {preview(answer)}", started=t, tokens=used)
                 # The new draft gets the same checks; if it still breaks a rule, send a fixed safe reply.
                 again = (guard.opening_violation(question, answer[:guard.HOLD_BACK_CHARS])
                          or guard.final_violation(answer) or guard.web_price_violation(question, answer, tools_used))
+                trace.add("guard: re-check", f"{again}; fixed safe reply sent" if again else "pass")
                 if again:
                     guard_result = f"blocked: {again}"
                     answer = SAFE_FALLBACK_TEXT
@@ -278,11 +308,13 @@ def run_chat(messages: list[dict], level: str = "beginner", device_id: str | Non
 
             neutral = guard.strip_trailing_offer(guard.neutralize_self_reference(answer))
             if neutral != answer:
+                trace.add("patch: wording", "gendered self-reference or a closing offer rewritten in code")
                 answer = neutral
                 yield {"type": "replace", "text": answer}
 
             footer = guard.market_footer(answer, market_results)
             if footer:
+                trace.add("patch: market footer", preview(footer, 120))
                 guard_result = "patched: market footer" if guard_result == "pass" else guard_result
                 answer += footer
                 yield {"type": "text", "delta": footer}
@@ -296,6 +328,7 @@ def run_chat(messages: list[dict], level: str = "beginner", device_id: str | Non
 
         except Exception as exc:  # network, OpenAI errors
             error = f"{type(exc).__name__}: {exc}"[:500]
+            trace.add("error", error)
             yield {"type": "error", "message": GENERIC_ERROR}
 
         latency_ms = int((time.monotonic() - started) * 1000)
@@ -313,6 +346,8 @@ def run_chat(messages: list[dict], level: str = "beginner", device_id: str | Non
         if disconnected and not error:
             error = "client disconnected"
         route = _route(tools_used, answer) if not error else "error"
+        trace.add("answer sent" if not disconnected else "stream closed by the browser",
+                  f"route {route}; guard {guard_result}; {len(answer)} characters")
         try:
             monitoring.log_answer({
                 "id": answer_id, "ts": monitoring.now_iso(), "device_id": device_id, "model": settings.model,
@@ -321,9 +356,25 @@ def run_chat(messages: list[dict], level: str = "beginner", device_id: str | Non
                 "tokens_in": tokens_in, "tokens_out": tokens_out, "searches": searches,
                 "latency_ms": latency_ms, "error": error,
             })
+            monitoring.log_trace(answer_id, trace.steps)
         except Exception:
             pass  # logging must never break the chat
     yield {"type": "done"}
+
+
+def _tool_summary(name: str, output: dict) -> str:
+    """One line for the trace: what the tool returned, without the full data."""
+    if output.get("error"):
+        return f"failed: {output['error']}"
+    if name == "get_market_data":
+        last = output.get("last_close") or {}
+        return (f"{output.get('symbol')} {output.get('data_mode')}: {output.get('trading_days')} days, "
+                f"last close {last.get('close')} on {last.get('date')}, change {output.get('change_pct')}%")
+    if name == "search_blink_site":
+        return f"found: {output.get('found')}; sources {len(output.get('sources') or [])}"
+    if name == "convert_time":
+        return f"{output.get('from')} → {output.get('to')}"
+    return json.dumps(output, ensure_ascii=False)[:200]
 
 
 def _run_tool(call, args: dict, answer_id: str, sources: list, market_results: list, tools_used: list):

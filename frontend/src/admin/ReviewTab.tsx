@@ -4,7 +4,7 @@ import { adminFetch, plain, time } from './shared'
 // Shapes returned by GET /api/admin/review (backend/review.py: findings()).
 type Kind = 'thumbs_down' | 'help_gap' | 'error' | 'tool_error'
 interface Finding {
-  id: string; kind: Kind; status: string; note: string; eval_case: string | null
+  id: string; kind: Kind; status: string; note: string; eval_case: string | null; answer_id?: string | null
   ts: string; question: string; answer: string; route: string; prompt_version: string; detail: string; comment?: string | null
 }
 interface Review {
@@ -29,8 +29,8 @@ const STATUS_HINT: Record<string, string> = {
   test: 'From someone testing, not a real user.',
 }
 
-function FindingCard({ f, statuses, code, onChange }: {
-  f: Finding; statuses: Record<string, string>; code: string; onChange: () => void
+function FindingCard({ f, statuses, code, onChange, onOpenTrace }: {
+  f: Finding; statuses: Record<string, string>; code: string; onChange: () => void; onOpenTrace?: (id: string) => void
 }) {
   const [note, setNote] = useState(f.note)
   const [adding, setAdding] = useState(false)
@@ -74,6 +74,7 @@ function FindingCard({ f, statuses, code, onChange }: {
         {f.eval_case
           ? <span className="chip ok">In evaluation set: {f.eval_case}</span>
           : <button type="button" onClick={() => setAdding(!adding)}>Add to evaluation set</button>}
+        {f.answer_id && onOpenTrace && <button type="button" onClick={() => onOpenTrace(f.answer_id!)}>View trace</button>}
       </div>
 
       {adding && (
@@ -91,7 +92,9 @@ function FindingCard({ f, statuses, code, onChange }: {
   )
 }
 
-export default function ReviewTab({ code, onCountsChange }: { code: string; onCountsChange?: () => void }) {
+export default function ReviewTab({ code, onCountsChange, onOpenTrace }: {
+  code: string; onCountsChange?: () => void; onOpenTrace?: (id: string) => void
+}) {
   const [data, setData] = useState<Review | null>(null)
   const [error, setError] = useState('')
   const [filter, setFilter] = useState<string>('open') // a status key, or 'all'
@@ -141,7 +144,7 @@ export default function ReviewTab({ code, onCountsChange }: { code: string; onCo
       <section className="panel wide">
         {shown.length === 0
           ? <p className="muted">{filter === 'open' ? 'Nothing open. Every finding has a decision.' : filter === 'all' ? 'No findings in this window.' : `No findings marked “${data.statuses[filter] ?? filter}”.`}</p>
-          : shown.map((f) => <FindingCard key={`${f.id}-${f.status}-${f.eval_case}`} f={f} statuses={data.statuses} code={code} onChange={refresh} />)}
+          : shown.map((f) => <FindingCard key={`${f.id}-${f.status}-${f.eval_case}`} f={f} statuses={data.statuses} code={code} onChange={refresh} onOpenTrace={onOpenTrace} />)}
       </section>
     </main>
   )
