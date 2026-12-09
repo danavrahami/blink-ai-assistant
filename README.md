@@ -116,8 +116,8 @@ Every step is logged to SQLite and shown on the `/admin` dashboard. The LLM judg
 ## Tests and evaluation
 
 ```bash
-cd backend && .venv/bin/python -m pytest              # 152 unit tests, no network
-cd frontend && npm run test:e2e                       # 34 UI tests, mocked API (chat on a Pixel 7, dashboard on desktop)
+cd backend && .venv/bin/python -m pytest              # 154 unit tests, no network
+cd frontend && npm run test:e2e                       # 35 UI tests, mocked API (chat on a Pixel 7, dashboard on desktop)
 cd frontend && npm run test:e2e:live                  # the 3 example questions + dashboard, real model
 cd backend && .venv/bin/python -m eval.run_eval       # evaluation set: 24 cases × 2 runs
 ```

@@ -70,7 +70,7 @@ test('asks for the admin code, rejects a wrong one, then shows every section', a
   await expect(page.locator('.bar-col span').last()).toHaveText('8 Dec') // cost chart shows dates
   await expect(page.getByRole('list', { name: 'Unsupported ticker requests' })).toContainText('LUMI')
   // Bars are sorted largest first.
-  await expect(page.getByRole('list', { name: 'Answers by source' }).locator('.hbar-label').first()).toHaveText('Help file')
+  await expect(page.getByRole('list', { name: 'Answers by source' }).locator('.hbar-label').first()).toHaveText(/^Help file/) // followed by its ⓘ tooltip
 })
 
 test('the include-test-runs toggle and window are sent to the API', async ({ page }) => {
@@ -265,4 +265,30 @@ test('a failed review reload shows an error above the list, and the next good lo
   await expect(page.locator('.finding-q')).toBeVisible() // the list and the filters stay usable
   await internal.uncheck()
   await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('answer sources and market data explain each row in a tooltip; the tools table lists every tool', async ({ page }) => {
+  await page.route('**/api/admin/stats**', (route) => route.fulfill({ json: { ...STATS, tools: {
+    web_search: { calls: 12, ok: null, p50_ms: null, p95_ms: null, hosted: true },
+    convert_time: { calls: 6, ok: 6, p50_ms: 8, p95_ms: 16 },
+    get_market_data: { calls: 10, ok: 9, p50_ms: 240, p95_ms: 2100 },
+    search_blink_site: { calls: 0, ok: 0, p50_ms: null, p95_ms: null },
+    set_user_level: { calls: 0, ok: 0, p50_ms: null, p95_ms: null },
+  } } }))
+  await page.goto('/admin')
+  await page.getByLabel('Admin code').fill('x')
+  await page.getByRole('button', { name: 'Open dashboard' }).click()
+
+  const sources = page.getByRole('list', { name: 'Answers by source' })
+  const help = sources.getByRole('listitem').filter({ hasText: 'Help file' }).locator('.hbar-help')
+  await expect(help).toHaveAttribute('data-tip', /help summary in the prompt/)
+  await help.focus() // keyboard users get the tooltip too
+  await expect(help).toBeFocused()
+  const snapshot = page.getByRole('list', { name: 'Market data by source' }).getByRole('listitem').filter({ hasText: 'Snapshot' })
+  await expect(snapshot.locator('.hbar-help')).toHaveAttribute('data-tip', /record_snapshot\.py/)
+
+  const rows = page.locator('table.tools tbody tr')
+  await expect(rows).toHaveCount(5)
+  await expect(rows.filter({ hasText: 'web_search' })).toContainText("inside OpenAI's model call")
+  await expect(rows.filter({ hasText: 'set_user_level' })).toContainText('not called in this window')
 })

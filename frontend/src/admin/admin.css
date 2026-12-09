@@ -113,6 +113,15 @@
 .hbars { display: grid; gap: 10px; }
 .hbar-row { display: grid; grid-template-columns: minmax(120px, 34%) 1fr 90px; gap: 12px; align-items: center; }
 .hbar-label { font-size: 13.5px; min-width: 0; overflow-wrap: anywhere; }
+.hbar-help { position: relative; margin-left: 6px; color: var(--a-muted); cursor: help; font-size: 13px; }
+.hbar-help:hover, .hbar-help:focus-visible { color: var(--a-text); outline: none; }
+/* The tooltip: shown on hover and on keyboard focus */
+.hbar-help::after {
+  content: attr(data-tip); position: absolute; left: 0; top: calc(100% + 6px); z-index: 5; width: 280px;
+  padding: 8px 10px; border-radius: 8px; background: var(--a-text); color: #fff; font-size: 12.5px; line-height: 1.4;
+  white-space: normal; box-shadow: 0 6px 20px rgba(20, 9, 59, 0.2); opacity: 0; pointer-events: none; transition: opacity 0.12s;
+}
+.hbar-help:hover::after, .hbar-help:focus-visible::after { opacity: 1; }
 .hbar-track { height: 14px; background: var(--a-bg); border-radius: 999px; overflow: hidden; }
 .hbar-fill { height: 100%; border-radius: 999px; min-width: 3px; }
 .hbar-value { font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }

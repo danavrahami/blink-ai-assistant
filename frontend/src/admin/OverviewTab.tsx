@@ -21,7 +21,7 @@ export interface Stats {
   routes: Record<string, number>
   help_coverage: number | null
   help_gaps: { question: string; count: number }[]
-  tools: Record<string, { calls: number; ok: number; p50_ms: number | null; p95_ms: number | null }>
+  tools: Record<string, { calls: number; ok: number | null; p50_ms: number | null; p95_ms: number | null; hosted?: boolean }>
   market: {
     modes: Record<string, number>; cache_hit_ratio: number | null
     top_tickers: { symbol: string; count: number }[]; unsupported: { symbol: string; count: number }[]
@@ -32,15 +32,25 @@ export interface Stats {
   feedback: { up: number; down: number; reasons: Record<string, number>; queue: Brief[] }
 }
 
-const ROUTES: [string, string, string][] = [
-  ['help_file', 'Help file', 'var(--a-green)'],
-  ['blink_site_search', 'Blink site search', 'var(--a-teal)'],
-  ['web_search', 'Web search', 'var(--a-blue)'],
-  ['market_data', 'Market data', 'var(--a-yellow)'],
-  ['general', 'General knowledge', 'var(--a-grey)'],
-  ['support_fallback', 'Support referral', 'var(--a-pink)'],
-  ['out_of_scope', 'Out of scope', 'var(--a-muted)'],
-  ['error', 'Error', 'var(--a-red)'],
+// [route, label, colour, tooltip]. Each answer gets the first label that applies, in the order out of scope,
+// market data, Blink site search, web search, help file, support referral, general (backend/agent.py _route).
+const ROUTES: [string, string, string, string][] = [
+  ['help_file', 'Help file', 'var(--a-green)',
+    'Answered from the Blink help summary in the prompt, with no tool call; the answer links a Blink help page.'],
+  ['blink_site_search', 'Blink site search', 'var(--a-teal)',
+    "The help file didn't cover it, so Blinky searched heyblink.com. Counted here whatever the search found (an answer or a referral to support); each one is also a help-file gap in Findings."],
+  ['web_search', 'Web search', 'var(--a-blue)',
+    "Current information from OpenAI's built-in web search: exchange hours, holidays, news."],
+  ['market_data', 'Market data', 'var(--a-yellow)',
+    'Stock or ETF numbers from get_market_data (Yahoo, cache or the recorded snapshot). Takes priority if web search was also used.'],
+  ['general', 'General knowledge', 'var(--a-grey)',
+    "Explained from the model's own knowledge, e.g. what an ETF is: no tool and no Blink link."],
+  ['support_fallback', 'Support referral', 'var(--a-pink)',
+    "No tool, and the answer gives Blink's support contact: Blinky couldn't answer and referred the user to support."],
+  ['out_of_scope', 'Out of scope', 'var(--a-muted)',
+    'The scope check found the question unrelated (weather, recipes); the user got the fixed redirect, with no tools.'],
+  ['error', 'Error', 'var(--a-red)',
+    'The answer failed: a network or OpenAI error, or no answer after 5 tool rounds. The user saw the general error message.'],
 ]
 const MODE_COLORS: Record<string, string> = {
   live: 'var(--a-green)', cache: 'var(--a-blue)', snapshot: 'var(--a-yellow)', synthetic: 'var(--a-grey)',
@@ -99,7 +109,7 @@ function Budget({ b, daily }: { b: Stats['budget']; daily: Stats['daily'] }) {
   )
 }
 
-interface BarItem { key: string; label: string; value: number; color?: string; note?: string }
+interface BarItem { key: string; label: string; value: number; color?: string; note?: string; help?: string }
 
 /** Horizontal bars, sorted largest first, with the count and share at the end of each bar. */
 function HBars({ items, total, empty = 'No data in this window.', label }: {
@@ -113,7 +123,10 @@ function HBars({ items, total, empty = 'No data in this window.', label }: {
     <div className="hbars" role="list" aria-label={label}>
       {rows.map((r) => (
         <div key={r.key} className="hbar-row" role="listitem">
-          <div className="hbar-label">{r.label}{r.note && <span className="muted small"> · {r.note}</span>}</div>
+          <div className="hbar-label">
+            {r.label}{r.note && <span className="muted small"> · {r.note}</span>}
+            {r.help && <span className="hbar-help" tabIndex={0} role="note" aria-label={r.help} data-tip={r.help}>ⓘ</span>}
+          </div>
           <div className="hbar-track">
             <div className="hbar-fill" style={{ width: `${(r.value / max) * 100}%`, background: r.color ?? 'var(--a-blue)' }} />
           </div>
@@ -124,12 +137,16 @@ function HBars({ items, total, empty = 'No data in this window.', label }: {
   )
 }
 
-const MODE_LABELS: Record<string, [string, string]> = {
-  live: ['Live', 'fetched from Yahoo now'],
-  cache: ['Cache', 'reused within 10 min'],
-  snapshot: ['Snapshot', 'recorded backup, Yahoo failed'],
-  synthetic: ['Synthetic', 'test tickers'],
-  failed: ['Failed', 'unknown or unsupported ticker'],
+// [label, short note, tooltip]. Counted per price lookup, not per answer: comparing two stocks is two lookups.
+const MODE_LABELS: Record<string, [string, string, string]> = {
+  live: ['Live', 'fetched from Yahoo now', 'No fresh cached copy, so the tool called Yahoo Finance and got data.'],
+  cache: ['Cache', 'reused within 10 min',
+    'The same symbol and period were fetched less than 10 minutes earlier; the stored result was reused without calling Yahoo.'],
+  snapshot: ['Snapshot', 'recorded backup, Yahoo failed',
+    "Yahoo didn't answer (timeout or rate limit), so the tool used the prices recorded by scripts/record_snapshot.py. The answer is labelled as saved data."],
+  synthetic: ['Synthetic', 'test tickers', 'Fictional test symbols (DEMOA, DEMOB) used by the evaluation set; never real prices.'],
+  failed: ['Failed', 'unknown or unsupported ticker',
+    'No data: a ticker that does not exist, or one the tool rejects (Tel Aviv listing, crypto, an index such as SNP). Also listed under Unsupported ticker requests and in Findings.'],
 }
 
 function ToolTimes({ tools }: { tools: Stats['tools'] }) {
@@ -142,13 +159,22 @@ function ToolTimes({ tools }: { tools: Stats['tools'] }) {
           <tr key={name}>
             <td><code>{name}</code></td>
             <td>{t.calls}</td>
-            <td className={t.ok < t.calls ? 'warn-text' : ''}>{pct(t.ok / t.calls)}</td>
+            <td className={t.ok != null && t.ok < t.calls ? 'warn-text' : ''}>{t.ok == null || !t.calls ? '—' : pct(t.ok / t.calls)}</td>
             <td>
-              <div className="lat">
-                <div className="lat-p95" style={{ width: `${((t.p95_ms ?? 0) / max) * 100}%` }} />
-                <div className="lat-p50" style={{ width: `${((t.p50_ms ?? 0) / max) * 100}%` }} />
-              </div>
-              <span className="muted small">{t.p50_ms ?? '—'} / {t.p95_ms ?? '—'} ms</span>
+              {t.hosted ? (
+                // Built into the model call: OpenAI runs it, so there is no separate timing or success flag.
+                <span className="muted small">inside OpenAI's model call</span>
+              ) : !t.calls ? (
+                <span className="muted small">not called in this window</span>
+              ) : (
+                <>
+                  <div className="lat">
+                    <div className="lat-p95" style={{ width: `${((t.p95_ms ?? 0) / max) * 100}%` }} />
+                    <div className="lat-p50" style={{ width: `${((t.p50_ms ?? 0) / max) * 100}%` }} />
+                  </div>
+                  <span className="muted small">{t.p50_ms ?? '—'} / {t.p95_ms ?? '—'} ms</span>
+                </>
+              )}
             </td>
           </tr>
         ))}
@@ -188,11 +214,11 @@ export default function OverviewTab({ stats, onOpen }: { stats: Stats; onOpen: (
         <Budget b={stats.budget} daily={stats.daily} />
       </Panel>
       <Panel title="Answer sources" note="Where each answer came from, worked out in code per answer">
-        <HBars label="Answers by source" items={ROUTES.map(([k, label, color]) => ({ key: k, label, value: stats.routes[k] ?? 0, color }))} />
+        <HBars label="Answers by source" items={ROUTES.map(([k, label, color, help]) => ({ key: k, label, value: stats.routes[k] ?? 0, color, help }))} />
       </Panel>
       <Panel title="Market data" note="Where each price lookup got its data">
         <HBars label="Market data by source" items={Object.entries(stats.market.modes).map(([mode, n]) => ({
-          key: mode, label: MODE_LABELS[mode]?.[0] ?? mode, note: MODE_LABELS[mode]?.[1], value: n,
+          key: mode, label: MODE_LABELS[mode]?.[0] ?? mode, note: MODE_LABELS[mode]?.[1], help: MODE_LABELS[mode]?.[2], value: n,
           color: MODE_COLORS[mode] ?? 'var(--a-grey)',
         }))} />
         <p className="muted small" style={{ marginTop: 12 }}>
@@ -205,7 +231,7 @@ export default function OverviewTab({ stats, onOpen }: { stats: Stats; onOpen: (
       <Panel title="Unsupported ticker requests" note="Lookups that returned no data: non-US listings, typos, guessed tickers">
         <HBars label="Unsupported ticker requests" empty="None in this window." items={stats.market.unsupported.map((t) => ({ key: t.symbol, label: t.symbol, value: t.count, color: 'var(--a-red)' }))} />
       </Panel>
-      <Panel title="Tools" note="Calls, success rate and response time">
+      <Panel title="Tools" note="Every tool, with its calls, success rate and response time in this window">
         <ToolTimes tools={stats.tools} />
         {stats.guard_events.length > 0 && (
           <>

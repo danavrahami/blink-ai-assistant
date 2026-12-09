@@ -46,3 +46,12 @@ def test_live_ui_test_traffic_is_hidden_by_default(temp_db):
     _log("live-test", datetime.now(timezone.utc), device_id="e2e")
     assert admin.stats()["overview"]["questions"] == 1
     assert admin.stats(include_internal=True)["overview"]["questions"] == 2
+
+
+def test_tools_table_lists_every_tool_and_counts_web_searches(temp_db):
+    monitoring.log_answer({"id": "w1", "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                           "device_id": "phone", "tools": ["web_search", "web_search", "convert_time"]})
+    tools = admin.stats()["tools"]
+    assert set(tools) == {"web_search", *admin.FUNCTION_TOOLS}
+    assert tools["web_search"] == {"calls": 2, "ok": None, "p50_ms": None, "p95_ms": None, "hosted": True}
+    assert tools["search_blink_site"]["calls"] == 0  # never called, still listed

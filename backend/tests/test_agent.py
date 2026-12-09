@@ -199,3 +199,8 @@ def test_sources_with_tracking_parameters_are_shown_once():
             "https://www.nyse.com/trade/hours-calendars",
             "https://www.nasdaq.com/market-activity/stock-market-holiday-schedule"]
     assert len(agent._dedupe([{"url": u, "title": None} for u in urls])) == 2
+
+
+def test_dashboard_tool_list_matches_the_agent_tools():
+    import admin
+    assert {t["name"] for t in agent.TOOLS if t.get("type") == "function"} == set(admin.FUNCTION_TOOLS)

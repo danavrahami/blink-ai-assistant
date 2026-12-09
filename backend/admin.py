@@ -13,6 +13,8 @@ from eval.runs import judge_passed
 from monitoring import connect, internal_filter, load_calibration
 
 CALIBRATION_SET = BASE_DIR / "eval" / "calibration_set.json"
+# The tools Blinky runs itself (agent.TOOLS without the built-in web_search); listed even with no calls.
+FUNCTION_TOOLS = ("get_market_data", "search_blink_site", "convert_time", "set_user_level")
 
 IL = ZoneInfo("Asia/Jerusalem")
 
@@ -97,8 +99,12 @@ def stats(days: int = 7, include_internal: bool = False) -> dict:
     blink_search = routes.get("blink_site_search", 0)
 
     # Tools: calls, success rate, latency; market data source mix and top tickers.
-    tools: dict[str, dict] = {}
-    for name in sorted({c["tool"] for c in calls}):
+    # Every tool is listed, also with no calls in the window. web_search runs inside OpenAI's model call,
+    # so it has a count (from the answers' tool lists) but no success rate or timing of its own.
+    tools: dict[str, dict] = {"web_search": {
+        "calls": sum(json.loads(a["tools"] or "[]").count("web_search") for a in answers),
+        "ok": None, "p50_ms": None, "p95_ms": None, "hosted": True}}
+    for name in sorted(set(FUNCTION_TOOLS) | {c["tool"] for c in calls}):
         mine = [c for c in calls if c["tool"] == name]
         lat = [c["latency_ms"] for c in mine if c["latency_ms"] is not None]
         tools[name] = {"calls": len(mine), "ok": sum(c["ok"] for c in mine),
